@@ -26,11 +26,11 @@ try {
     if ($packages.Count -ne 1) { throw 'Expected exactly one npm package.' }
     $package = $packages[0]
     $paths = @($package.files | ForEach-Object { [string]$_.path })
-    foreach ($needed in @('dist/cli/index.js', 'dist/storage/postgres/migrate.js', 'dist/integration/read.js', 'sql/011_checkpoint_c13.sql', 'sql/001_checkpoint_a.sql', 'package.json', 'README.md', 'LICENSE')) {
+    foreach ($needed in @('dist/cli/index.js', 'dist/storage/postgres/migrate.js', 'dist/integration/read.js', 'dist/cli/live-readiness.js', 'dist/server/index.js', 'dist/server/hosted-live-webhook.js', 'sql/011_checkpoint_c13.sql', 'sql/012_live_pilot_approval.sql', 'sql/013_live_pilot_transfer.sql', 'sql/014_live_pilot_payout.sql', 'sql/015_live_webhook_observations.sql', 'docs/TECHNICAL_PREVIEW_RELEASE.md', 'docs/HOSTED_LIVE_WEBHOOK.md', 'sql/001_checkpoint_a.sql', 'package.json', 'README.md', 'LICENSE')) {
         if ($paths -notcontains $needed) { throw "Missing package file: $needed" }
     }
     foreach ($path in $paths) {
-        if ($path -notmatch '^(dist/|sql/|README\.md$|LICENSE$|package\.json$)') { throw "Unexpected packaged file: $path" }
+        if ($path -notmatch '^(dist/|sql/|docs/(TECHNICAL_PREVIEW_RELEASE|HOSTED_LIVE_WEBHOOK)\.md$|README\.md$|LICENSE$|package\.json$)') { throw "Unexpected packaged file: $path" }
         if ($path -match '(?i)(\.env|\.pem$|\.key$|node_modules|\.git/)') { throw "Potential secret or local artifact packaged: $path" }
     }
     $tarball = Join-Path $working ([string]$package.filename)
@@ -47,7 +47,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Independent operator install failed.' }
     $cli = Join-Path $consumer 'node_modules\.bin\openpayables.cmd'
     $migrator = Join-Path $consumer 'node_modules\.bin\openpayables-migrate.cmd'
-    if (-not (Test-Path -LiteralPath $cli) -or -not (Test-Path -LiteralPath $migrator)) {
+    if (-not (Test-Path -LiteralPath $cli) -or -not (Test-Path -LiteralPath $migrator) -or -not (Test-Path -LiteralPath (Join-Path $consumer 'node_modules\.bin\openpayables-live-readiness.cmd'))) {
         throw 'Installed CLI or migrator is missing.'
     }
 
@@ -106,6 +106,8 @@ try {
     $readScript = Join-Path $consumer 'read-pilot.mjs'
     $readCode = @'
 import { OpenPayablesReadOnly } from "openpayables/read";
+import { createHostedLiveWebhookHandler, createHostedSandboxWebhookHandler } from "openpayables/server";
+if (typeof createHostedLiveWebhookHandler !== "function" || typeof createHostedSandboxWebhookHandler !== "function") throw new Error("Missing installed server exports");
 const [project, alice, bob] = process.argv.slice(2);
 const reader = new OpenPayablesReadOnly(process.env.OPENPAYABLES_DATABASE_URL);
 try {

@@ -1,15 +1,18 @@
 # OpenPayables — self-hosted technical preview (TEST only)
 
-**Baseline:** `development` at `bfe29e4`, plus the release-readiness patch. This is a locally installable preview, **not** a published npm package, hosted SaaS, bank-settled payment product, or LIVE-enabled release. Do not enable LIVE Stripe credentials.
+**Target release:** `0.2.0-alpha.4`, subject to acceptance and publication. This is a locally installable preview, **not** a published npm package, hosted SaaS, bank-settled payment product, or LIVE-enabled release. Do not configure LIVE write credentials or enable execution.
 
 **Packaging validation (Windows PowerShell 5.1, November 19, 2026):** 92 unit tests, 40 dedicated PostgreSQL integration tests, ESLint, TypeScript build, and staged-independent packaging smoke all passed. The smoke installed the tarball outside the repository, invoked both installed binaries, confirmed the migration path, and exercised synthetic 8:3 votes and a 2,000-cent revenue basis yielding 1,455/545 cents. It used only `openpayables_test` and performed no external GitHub/Stripe calls. GitHub prerelease publication is **a separate, not-yet-completed step**.
 
 ## What ships
 
-A Node.js 24+ tarball (`openpayables-0.2.0-alpha.1.tgz`) built with `npm pack`. It contains compiled JavaScript + declarations, 11 versioned PostgreSQL migrations, the README and MIT license. Installed entry points are:
+A Node.js 24+ tarball (`openpayables-0.2.0-alpha.4.tgz`) built with `npm pack`. It contains compiled JavaScript + declarations, 15 versioned PostgreSQL migrations, the README, this public installation guide and MIT license. Installed entry points are:
 
 - `openpayables` — the existing trusted, single-operator CLI, including credits, votes, GitHub evidence review, `distribution create-revenue`, and TEST Stripe operations.
 - `openpayables-migrate` — applies versioned migrations to a **dedicated** OpenPayables PostgreSQL database using `OPENPAYABLES_DATABASE_URL`.
+
+- `openpayables-live-readiness` — restricted read-only LIVE inspection; not a payment executor. The public preview is TEST-only for financial execution.
+- `openpayables/server` — server-side reconciliation exports; deploying a LIVE observer requires separately approved operator infrastructure.
 
 The `package.json` stays `private: true` to prevent accidental npm registry publication. `npm pack` produces a portable tarball without publishing it; don't change this flag for the initial preview. The release tarball must not contain source-control metadata, `.env` files, credentials, or key files. The smoke script checks expected package entries and forbids unexpected source/secrets.
 
@@ -25,13 +28,13 @@ The `package.json` stays `private: true` to prevent accidental npm registry publ
    npm pack
    ```
 
-   `npm pack` automatically runs `npm run build` and emits `openpayables-0.2.0-alpha.1.tgz`. No npm registry publication occurs.
+   `npm pack` automatically runs `npm run build` and emits `openpayables-0.2.0-alpha.4.tgz`. No npm registry publication occurs.
 
 4. Copy that tarball to the independent operator's chosen folder or computer. In a new empty folder (not the source checkout):
 
    ```powershell
    npm init -y
-   npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.1.tgz"
+   npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.4.tgz"
    $env:OPENPAYABLES_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/DEDICATED_OPENPAYABLES_DATABASE'
    $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
    .\node_modules\.bin\openpayables-migrate.cmd
@@ -71,4 +74,4 @@ The final command compiles the project, packs its allowlisted files, installs th
 
 ## Explicit stop line
 
-The technical preview deliberately excludes: hosted operator registration, multi-tenant identity, browser dashboards, webhook routing for unrelated businesses, tax software, automated GitHub scoring, private-repo support, arbitrary project payments, and any LIVE Stripe key path. Completion of this packaging acceptance is sufficient for a **technical preview**. The separate production financial release still depends on Stripe eligibility, applicable legal/tax/operations approval, and genuine live transfer plus payout reconciliation, as specified in `docs/LIVE_PAYMENT_READINESS_v0.1.md`.
+The technical preview deliberately excludes: hosted operator registration, multi-tenant identity, browser dashboards, webhook routing for unrelated businesses, tax software, automated GitHub scoring, private-repo support, arbitrary project payments, and general LIVE payment execution. Completion of this packaging acceptance is sufficient for a **technical preview**. The separate production financial release still depends on Stripe eligibility, applicable legal/tax/operations approval, and genuine live transfer plus payout reconciliation, as specified in `docs/LIVE_PAYMENT_READINESS_v0.1.md`.

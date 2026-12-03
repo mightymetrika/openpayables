@@ -55,6 +55,8 @@
   "files": [
     "dist/",
     "sql/",
+    "docs/TECHNICAL_PREVIEW_RELEASE.md",
+    "docs/HOSTED_LIVE_WEBHOOK.md",
     "README.md",
     "LICENSE"
   ]

@@ -1,3 +1,15 @@
+# 2026-12-03 — LIVE preparation / alpha.4 release candidate (validation OPEN)
+
+**Baseline:** `5994aa3` on development; accepted hosted TEST remains closed. User authorized preparation only, not funding, payment, provisioning or publication. Preserve BlindStats, RandomPlayables, existing Supabase integration and TEST Vercel/Neon projects.
+
+**Stripe evidence:** connected integration confirmed exact Mightymetrika LIVE account `acct_1R72guAS9QZRyQE2`, US, transfers active, charges/payouts enabled, details submitted, no currently/past due requirements, no disabled reason, available USD $0. Stripe Dashboard assistant confirmed company-funded independent contributor payments supported in principle, but could not verify account-specific top-up approval. User verified correct LIVE Connect profile, Express and Stripe-hosted onboarding, platform liability acknowledgement completed Nov 23, and Payments balance Add funds amount entry explicitly described as usable for Connect transfers. No restriction visible; no funds added. This is preliminary evidence, not formal approval or successful top-up. Actual eligibility, genuine recipient/contribution, funding and authorizations remain open. Use exact account-specific links; PowerShell first, Stripe Developer panel second, screenshots third. Do not change default CLI credentials.
+
+**Candidate changes:** new hosted LIVE observation-only adapter with separate secrets/credentials, raw signed LIVE bytes, frozen approval/payer/recipient, durable attempt and existing provider reads; additive 015 migration permits dedicated webhook observation inserts, not attempts; LIVE execution guard refuses webhook login before preflight. Existing TEST adapter unchanged. Packaging checks extended for 012–015 and server/readiness exports; public install guide included. See `docs/HOSTED_LIVE_WEBHOOK.md`. `LIVE_EXECUTION_RELEASED=false` remains unchanged.
+
+**Validation:** source-only patch, not deployed or accepted. Container Node 22 (project requires 24), npm dependency installation unavailable; workstation must run full check and independent package smoke using dedicated local TEST database. Verify real LIVE permissions and fail-closed deployment before execution. No new external infrastructure, account changes, funds, payment, commits to remote or publication performed. Keep alpha.4 candidate version pending remote release inventory check.
+
+---
+
 # 2026-12-03 — Hosted TEST signed webhook and duplicate reconciliation ACCEPTED
 
 **Scope and baseline:** Hosted TEST reference acceptance complete. Deployed Git archive `8b5363e` (documentation-only Neon provisioning closeout over application source `10b2127`); 190/190 local tests in 28 files, lint and build previously accepted, and both Vercel builds passed. No new application code, dependencies, migrations, payment executions, funding, or LIVE activation. Main, published alpha.3, existing Supabase read-only integration, BlindStats and RandomPlayables unchanged. This is acceptance of the exact historical sandbox pilot, not a reusable LIVE deployment or authorization for real money movement.

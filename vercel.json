@@ -2,6 +2,9 @@
   "framework": null,
   "buildCommand": "npm run build",
   "functions": {
+    "api/stripe-live-*.ts": {
+      "maxDuration": 120
+    },
     "api/stripe-sandbox-*.ts": {
       "maxDuration": 120
     }

@@ -8,19 +8,19 @@ interface ExecutionInput {
   executionReference: string;
 }
 
-/** Only the trusted operator runtime; synthetic providers in pilot_test only. */
+/** Trusted operator execution; restricted LIVE webhook observation; synthetic providers in pilot_test only. */
 export class LivePilotTransferLedger {
   constructor(private readonly pool: Pool, private readonly mode: "live" | "pilot_test" = "live") {}
-  private async guard(): Promise<void> {
-    const result = await this.pool.query(`SELECT current_database() AS db, session_user AS actor,
-      (SELECT rolsuper OR rolcreaterole OR rolcreatedb FROM pg_roles WHERE rolname=session_user) AS elevated`);
+  private async guard(execution = false): Promise<void> {
+    const result = await this.pool.query(`SELECT current_database() AS db, session_user AS actor, current_user AS active_actor,
+      (SELECT rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls FROM pg_roles WHERE rolname=session_user) AS elevated`);
     const row = result.rows[0];
-    if (this.mode === "live" ? row?.db !== "openpayables_live" || row.actor !== "openpayables_live_operator" || row.elevated !== false
+    if (this.mode === "live" ? row?.db !== "openpayables_live" || (row.actor !== "openpayables_live_operator" && (execution || row.actor !== "openpayables_live_webhook")) || row.active_actor !== row.actor || row.elevated !== false
       : row?.db !== "openpayables_test") throw new Error("Dedicated pilot database/login required");
   }
-  private async approval(id: string) {
+  private async approval(id: string, execution = false) {
     pilotIdempotencyKey(id);
-    await this.guard();
+    await this.guard(execution);
     const result = await this.pool.query("SELECT * FROM openpayables.live_pilot_approvals WHERE id=$1 AND mode=$2", [id, this.mode]);
     const row = result.rows[0];
     if (!row) throw new Error("Pilot approval not found");
@@ -49,7 +49,7 @@ export class LivePilotTransferLedger {
     return this.status(i.approvalId);
   }
   async execute(input: ExecutionInput, provider: PilotTransferProvider) {
-    const { row, instruction: i } = await this.approval(input.approvalId);
+    const { row, instruction: i } = await this.approval(input.approvalId, true);
     if (provider.mode !== this.mode) throw new Error("Pilot provider mode mismatch");
     if (input.recipientAccountId !== i.recipientAccountId || input.amountCents !== i.amountCents ||
       !input.executionReference.trim() || input.executionReference.length > 200 || input.executionReference.trim() === row.authorization_reference) {

@@ -1,3 +1,7 @@
+# Release preparation (2026-12-03; candidate, not yet accepted)
+
+The hosted TEST webhook milestone is accepted at baseline `5994aa3` (190 tests, lint and build previously passed). The alpha.4 preparation candidate adds a separate hosted LIVE observation-only adapter and migration 015; no LIVE execution is enabled. See `docs/HOSTED_LIVE_WEBHOOK.md`. Stripe-reported payout status is not independent bank receipt. The public technical preview remains TEST-only for payment execution; package documentation and read-only server exports are included. GitHub release publication requires separate authorization. Each independent operator owns its own Stripe account and funds.
+
 # First-payout development status (2026-11-24)
 
 The accepted development baseline `06e4672` passed 167 tests, lint and build. This candidate adds signed LIVE snapshot webhook routing and read-only trace of a transfer into a standard automatic bank payout. Stripe-reported paid is not independent bank receipt confirmation. **The LIVE execution CLI remains hard-disabled pending operational sandbox and deployment acceptance.** See `docs/FIRST_PAYOUT_PAYOUT_RECONCILIATION.md`. The published alpha.3 TEST-only technical preview is unchanged.
@@ -34,7 +38,7 @@ $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
 .\node_modules\.bin\openpayables.cmd --help
 ```
 
-See `docs/TECHNICAL_PREVIEW_RELEASE.md` for exact setup, safe smoke acceptance, project workflows, package contents and release boundaries. This remains a **trusted single-operator terminal**, not a service that strangers can log in to; each operator owns their own database and Stripe account. No LIVE Stripe credentials are supported.
+See `docs/TECHNICAL_PREVIEW_RELEASE.md` for exact setup, safe smoke acceptance, project workflows, package contents and release boundaries. This remains a **trusted single-operator terminal**, not a service that strangers can log in to; each operator owns their own database and Stripe account. LIVE write credentials and execution are not supported by the public preview; the separate read-only readiness command and observer are not payment executors.
 
 
 ## Host application read interface — published (`v0.2.0-alpha.2`)
