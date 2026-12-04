@@ -1,8 +1,8 @@
 # OpenPayables — self-hosted technical preview (TEST only)
 
-**Target release:** `0.2.0-alpha.4`, subject to acceptance and publication. This is a locally installable preview, **not** a published npm package, hosted SaaS, bank-settled payment product, or LIVE-enabled release. Do not configure LIVE write credentials or enable execution.
+**Current release:** [v0.2.0-alpha.4](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.4), published December 3, 2026 from `c389493e86955b37a36fa5dce983f980107e6bf0`. This is a locally installable preview, **not** a published npm package, hosted SaaS, bank-settled payment product, or LIVE-enabled release. Do not configure LIVE write credentials or enable execution.
 
-**Packaging validation (Windows PowerShell 5.1, November 19, 2026):** 92 unit tests, 40 dedicated PostgreSQL integration tests, ESLint, TypeScript build, and staged-independent packaging smoke all passed. The smoke installed the tarball outside the repository, invoked both installed binaries, confirmed the migration path, and exercised synthetic 8:3 votes and a 2,000-cent revenue basis yielding 1,455/545 cents. It used only `openpayables_test` and performed no external GitHub/Stripe calls. GitHub prerelease publication is **a separate, not-yet-completed step**.
+**Packaging validation (Windows PowerShell 5.1, December 3, 2026):** 196 tests across 29 files, ESLint, TypeScript/Vercel compilation, and independent installed-package smoke passed. The smoke installed the tarball outside the repository, verified installed binaries, server exports and read-only integration, all 15 migrations, and synthetic 8:3 votes with a 2,000-cent revenue basis yielding 1,455/545 cents. It used only the dedicated local TEST database and performed no external GitHub/Stripe calls. The published tarball and checksum were downloaded and verified against the local artifact; the release tag points to the accepted source. A documentation-only closeout does not replace the original release assets.
 
 ## What ships
 
@@ -20,15 +20,7 @@ The `package.json` stays `private: true` to prevent accidental npm registry publ
 
 1. Node.js **24+** and npm; PostgreSQL **16+** in an operator-owned environment. Create a separate database (and ideally a restricted database user) exclusively for OpenPayables. Do **not** use BlindStats, RandomPlayables or any other app's database.
 2. A trusted terminal under the operator's control. `OPENPAYABLES_OPERATOR_ID` is a recorded operator label, **not** a password or authenticated login. Do not expose these binaries or database credentials as an unauthenticated remote service.
-3. Create the distribution archive **from a verified clean source checkout** on `development`:
-
-   ```powershell
-   npm install
-   npm run check
-   npm pack
-   ```
-
-   `npm pack` automatically runs `npm run build` and emits `openpayables-0.2.0-alpha.4.tgz`. No npm registry publication occurs.
+3. Download the published `.tgz` and `SHA256SUMS.txt` from the GitHub release and verify the archive's SHA-256. Alternatively, maintainers can create a distribution archive from a verified clean source checkout with `npm install`, `npm run check` (using the dedicated TEST database) and `npm pack`. `npm pack` automatically runs `npm run build`; it does not publish to npm.
 
 4. Copy that tarball to the independent operator's chosen folder or computer. In a new empty folder (not the source checkout):
 
@@ -41,7 +33,7 @@ The `package.json` stays `private: true` to prevent accidental npm registry publ
    .\node_modules\.bin\openpayables.cmd --help
    ```
 
-   Use your **own real** database credentials, not values from sample test files. Supply secrets only in the trusted environment or an appropriately managed secret store, never in Git or chats. Set TEST Stripe/GitHub App variables only when required by the chosen workflow, using the repo's existing documentation. The GitHub App private key remains outside the installation and is never packaged.
+   Use your **own real** database credentials, not values from sample test files. Supply secrets only in the trusted environment or an appropriately managed secret store, never in Git or chats. Set TEST Stripe/GitHub App variables only when required by the chosen workflow, using the source repository's documentation (only this guide and the hosted LIVE observer guide are packaged). The GitHub App private key remains outside the installation and is never packaged.
 
 ## Operator workflows
 
@@ -64,13 +56,12 @@ With `OPENPAYABLES_TEST_DATABASE_URL` set to the **dedicated** `openpayables_tes
 
 ```powershell
 npm run check
-npm run test:integration
 .\scripts\technical-preview-smoke.ps1
 ```
 
 The final command compiles the project, packs its allowlisted files, installs the `.tgz` into a throwaway **external consumer folder**, launches installed `openpayables-migrate` and `openpayables` binaries, and checks a synthetic 8:3 contribution/governance flow plus a 2000-cent operator-attested revenue-pool approval. It tests packaging and standalone CLI behavior rather than replaying `tsx` from the repository. It writes **only synthetic, immutable test records** to `openpayables_test`, makes **no** GitHub or Stripe requests, and deletes its temporary local install afterward. Existing source/install files remain unchanged. No dummy PRs, recipient payouts or LIVE payments are created.
 
-**Preview acceptance:** all unit/integration checks pass; installed tarball smoke passes; `git diff --check` passes; commit/push to `development` after reviewing output. A versioned GitHub prerelease can then be cut deliberately, attaching the generated `.tgz` and documenting that it is TEST-only. Do **not** merge to `main` or publish to npm without explicit authorization.
+**Preview acceptance:** alpha.4 is published and accepted. For future application changes, validate the dedicated TEST suite and installed tarball, review the staged changes, and publish a new version only with explicit authorization. Preserve existing release tags and assets; do not publish to npm without explicit authorization.
 
 ## Explicit stop line
 

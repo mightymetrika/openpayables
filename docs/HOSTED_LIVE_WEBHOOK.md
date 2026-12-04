@@ -1,6 +1,8 @@
-# Dedicated hosted LIVE pilot observer — preparation candidate
+# Dedicated hosted LIVE pilot observer — provisioned, execution locked
 
 Not an execution release. The LIVE execution CLI remains hard-disabled. This observer is for one operator-owned frozen pilot only, never for routing other projects' funds. Do not redeploy the accepted hosted TEST reference or change the Supabase read-only integration.
+
+**Mightymetrika status (December 4, 2026):** The dedicated LIVE database, all 15 migrations, restricted runtime logins, certificate-verified client TLS, and application database guard passed. The separate Vercel deployment from `c389493` is ready; GET 405 and unsigned POST 503 verified on all four unconfigured routes. No LIVE Stripe webhook destinations or application runtime secrets have been configured. BlindStats is registered and has one genuine manual contribution award; no financial pilot approvals, attempts, or observations exist. The public alpha.4 release is TEST-only for execution. See `PROJECT_HANDOFF.md` for accepted operational details. The steps below are for new installations or remaining authorized configuration, not instructions to reprovision the accepted environment.
 
 ## Provisioning (separate authorization and configuration)
 
@@ -30,6 +32,6 @@ COMMIT;
 5. After written or operational top-up eligibility evidence, separately authorized funding, actual eligible recipient and explicit approval, configure the frozen approval UUID, payer and recipient. No transfer or payout IDs are required. The adapter authenticates raw bytes, filters to the configured pilot, requires an existing durable attempt, verifies payer and recipient against the ledger and retrieves provider evidence with the read-only clients. Unrelated signed events are acknowledged; a payout arriving before the transfer observation returns retryable 503. If a payout cannot yet be traced, use later reconciliation-completed events or the existing manual read-only command; no automatic retry of transfer execution. Signed events are routing hints, not financial truth.
 6. Configure only the server-side variables in `.env.example` under Hosted LIVE. Use a direct PostgreSQL connection URL without query parameters (TLS certificate/hostname verification is set explicitly by the handler). Verify GET 405, unsigned POST 400 after configuration, invalid signature/wrong mode tests, role guards, and readiness of the endpoint. No hosted approval, migration, top-up, transfer, payout or onboarding calls. Keep the execution lock in place until a separate exact pilot authorization and reviewed activation.
 
-## Actual acceptance (not yet performed)
+## Actual LIVE financial acceptance (not yet performed)
 
 Record the genuine approved contribution, operator ownership, eligibility, funding receipt and exact recipient under the established first-payout contract. Only after explicit authorization, execute one approved transfer, reconcile actual signed events and independently read the ledger. Capture provider HTTP delivery receipt where available; verify duplicates do not append conflicting or duplicate observations. Report Stripe-reported paid separately from independent bank receipt. No second transfer to generate test events. Keep public package execution locked and document all remaining limitations.
