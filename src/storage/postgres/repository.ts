@@ -20,6 +20,24 @@ function requireText(value: string, label: string): string {
   return value.trim();
 }
 
+/** Internal shared insertion: callers own transaction and authorization. */
+export async function insertCreditAward(db: Pool | PoolClient, input: AwardInput) {
+  const id = randomUUID();
+  const result = await db.query(
+    `INSERT INTO openpayables.credit_events
+     (id,project_id,contributor_id,category_code,event_type,size,points_delta,
+      source,source_id,role,reason,approved_by)
+     VALUES($1,$2,$3,$4,'award',$5,$6,$7,$8,$9,$10,$11)
+     RETURNING id,project_id,contributor_id,category_code,points_delta,source,source_id,role,approved_at`,
+    [id, requireText(input.projectId, "project ID"),
+      requireText(input.contributorId, "contributor ID"), requireText(input.category, "category"),
+      input.size, pointsForSize(input.size), requireText(input.source, "source"),
+      requireText(input.sourceId, "source ID"), requireText(input.role, "role"),
+      requireText(input.reason, "approval reason"), requireText(input.approvedBy, "operator")],
+  );
+  return result.rows[0];
+}
+
 /** PostgreSQL adapter: never imports Supabase, Prisma, Clerk or Next.js. */
 export class OpenPayablesStore {
   constructor(private readonly pool: Pool) {}
@@ -94,20 +112,7 @@ export class OpenPayablesStore {
   }
 
   async award(input: AwardInput) {
-    const id = randomUUID();
-    const result = await this.pool.query(
-      `INSERT INTO openpayables.credit_events
-       (id,project_id,contributor_id,category_code,event_type,size,points_delta,
-        source,source_id,role,reason,approved_by)
-       VALUES($1,$2,$3,$4,'award',$5,$6,$7,$8,$9,$10,$11)
-       RETURNING id,project_id,contributor_id,category_code,points_delta,source,source_id,role,approved_at`,
-      [id, requireText(input.projectId, "project ID"),
-        requireText(input.contributorId, "contributor ID"), requireText(input.category, "category"),
-        input.size, pointsForSize(input.size), requireText(input.source, "source"),
-        requireText(input.sourceId, "source ID"), requireText(input.role, "role"),
-        requireText(input.reason, "approval reason"), requireText(input.approvedBy, "operator")],
-    );
-    return result.rows[0];
+    return insertCreditAward(this.pool, input);
   }
 
   async reverseAward(awardId: string, reason: string, operator: string) {

@@ -5,5 +5,6 @@ export default tseslint.config(
   { ignores: ["dist/**", "node_modules/**", "coverage/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
-  { files: ["**/*.ts"], rules: { "no-undef": "off" } },
+  { files: ["**/*.ts", "**/*.tsx"], rules: { "no-undef": "off" } },
+  { files: ["examples/contribution-workflow/*.mjs"], languageOptions: { globals: { process: "readonly", console: "readonly", URL: "readonly", Buffer: "readonly", fetch: "readonly" } } },
 );

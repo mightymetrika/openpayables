@@ -16,6 +16,10 @@ OpenPayables is software, not a centralized payment intermediary. Each independe
 - Exercise Stripe Connect TEST transfers, reversals, and payout reconciliation, including signed webhooks.
 - Integrate a trusted server application with the read-only `openpayables/read` interface. The `openpayables/server` export provides reconciliation helpers.
 
+## Alpha.5 development candidate (not released)
+
+The candidate adds contributor evidence submission, operator approval/decline and an embeddable dashboard through additive `openpayables/browser`, `openpayables/react` and trusted-server `openpayables/contributions` exports. See [the embeddable contribution guide](docs/EMBEDDABLE_CONTRIBUTIONS.md) for the host authorization contract, separate writer role and local installed-package reference. The public release instructions below still refer to alpha.4.
+
 ## Install the public technical preview
 
 Requires Node.js 24+, npm, and a dedicated operator-owned PostgreSQL 16+ database (validated on PostgreSQL 17). Use a trusted terminal; the operator ID is a recorded label, not an authentication mechanism.

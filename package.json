@@ -1,6 +1,6 @@
 {
   "name": "openpayables",
-  "version": "0.2.0-alpha.4",
+  "version": "0.2.0-alpha.5",
   "private": true,
   "description": "Project-scoped contribution credits, governance and deterministic revenue-sharing infrastructure",
   "type": "module",
@@ -12,7 +12,7 @@
     "cli": "tsx src/cli/index.ts",
     "db:migrate": "tsx src/storage/postgres/migrate.ts",
     "test": "vitest run",
-    "test:integration": "vitest run tests/postgres.integration.test.ts tests/finance.integration.test.ts tests/github.integration.test.ts tests/github-approval.integration.test.ts tests/github-app.integration.test.ts tests/github-identity-verification.integration.test.ts tests/operator-setup.integration.test.ts tests/operator-review.integration.test.ts tests/pool.integration.test.ts tests/application-read.integration.test.ts tests/live-pilot.integration.test.ts tests/live-pilot-transfer.integration.test.ts",
+    "test:integration": "vitest run tests/postgres.integration.test.ts tests/finance.integration.test.ts tests/github.integration.test.ts tests/github-approval.integration.test.ts tests/github-app.integration.test.ts tests/github-identity-verification.integration.test.ts tests/operator-setup.integration.test.ts tests/operator-review.integration.test.ts tests/pool.integration.test.ts tests/application-read.integration.test.ts tests/live-pilot.integration.test.ts tests/live-pilot-transfer.integration.test.ts tests/contribution-submissions.integration.test.ts",
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.vercel.json",
     "check": "npm test && npm run lint && npm run build",
@@ -22,7 +22,8 @@
     "live:pilot": "tsx src/cli/live-pilot.ts",
     "live:transfer": "tsx src/cli/live-pilot-transfer.ts",
     "live:payout": "tsx src/cli/live-pilot-payout.ts",
-    "webhook:live-pilot": "tsx src/server/live-pilot-webhook.ts"
+    "webhook:live-pilot": "tsx src/server/live-pilot-webhook.ts",
+    "example:contributions": "node examples/contribution-workflow/run.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1"
@@ -35,7 +36,12 @@
     "tsx": "^4.19.2",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.31.0",
-    "vitest": "^4.0.0"
+    "vitest": "^4.0.0",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.5",
+    "esbuild": "0.28.2"
   },
   "exports": {
     "./read": {
@@ -45,6 +51,18 @@
     "./server": {
       "types": "./dist/server/index.d.ts",
       "default": "./dist/server/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser/index.d.ts",
+      "default": "./dist/browser/index.js"
+    },
+    "./react": {
+      "types": "./dist/react/index.d.ts",
+      "default": "./dist/react/index.js"
+    },
+    "./contributions": {
+      "types": "./dist/integration/contributions.d.ts",
+      "default": "./dist/integration/contributions.js"
     }
   },
   "bin": {
@@ -57,7 +75,16 @@
     "sql/",
     "docs/TECHNICAL_PREVIEW_RELEASE.md",
     "docs/HOSTED_LIVE_WEBHOOK.md",
+    "docs/EMBEDDABLE_CONTRIBUTIONS.md",
     "README.md",
     "LICENSE"
-  ]
+  ],
+  "peerDependencies": {
+    "react": "^18.2.0 || ^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  }
 }
