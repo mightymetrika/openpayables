@@ -2,7 +2,7 @@
 
 Free, open-source, self-hosted software for contribution tracking, contributor governance, and deterministic compensation allocation.
 
-**Current public release: [v0.2.0-alpha.4](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.4)** (December 3, 2026). This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
+**This version: [v0.2.0-alpha.5](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5)**. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
 
 OpenPayables is software, not a centralized payment intermediary. Each independent operator controls its own database, Stripe account, funds, contributor relationships, and financial obligations. Adopting projects can monetize their own products independently of OpenPayables.
 
@@ -16,21 +16,21 @@ OpenPayables is software, not a centralized payment intermediary. Each independe
 - Exercise Stripe Connect TEST transfers, reversals, and payout reconciliation, including signed webhooks.
 - Integrate a trusted server application with the read-only `openpayables/read` interface. The `openpayables/server` export provides reconciliation helpers.
 
-## Alpha.5 development candidate (not released)
+## Embeddable contribution and governance toolkit
 
-The candidate adds contributor evidence submission, operator approval/decline and an embeddable dashboard through additive `openpayables/browser`, `openpayables/react` and trusted-server `openpayables/contributions` exports. See [the embeddable contribution guide](docs/EMBEDDABLE_CONTRIBUTIONS.md) for the host authorization contract, separate writer role and local installed-package reference. The public release instructions below still refer to alpha.4.
+Alpha.5 adds contributor evidence submission, operator approval/decline, a contributor dashboard, advisory governance and optional collective award approval through browser-safe `openpayables/browser`, `openpayables/react` and trusted-server `openpayables/contributions` and `openpayables/governance` exports. See [embeddable contributions](docs/EMBEDDABLE_CONTRIBUTIONS.md) and [embeddable governance](docs/EMBEDDABLE_GOVERNANCE.md) for host authorization, restricted roles and the local reference application.
 
 ## Install the public technical preview
 
 Requires Node.js 24+, npm, and a dedicated operator-owned PostgreSQL 16+ database (validated on PostgreSQL 17). Use a trusted terminal; the operator ID is a recorded label, not an authentication mechanism.
 
-1. Download `openpayables-0.2.0-alpha.4.tgz` and `SHA256SUMS.txt` from the [GitHub release](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.4).
-2. Verify the archive's SHA-256 against `SHA256SUMS.txt` (PowerShell: `Get-FileHash -Algorithm SHA256 .\openpayables-0.2.0-alpha.4.tgz`).
+1. Download `openpayables-0.2.0-alpha.5.tgz` and `SHA256SUMS.txt` from the [GitHub release](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5).
+2. Verify the archive's SHA-256 against `SHA256SUMS.txt` (PowerShell: `Get-FileHash -Algorithm SHA256 .\openpayables-0.2.0-alpha.5.tgz`).
 3. In a separate operator installation directory, install and configure the package:
 
 ```powershell
 npm init -y
-npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.4.tgz"
+npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.5.tgz"
 # Supply your own dedicated database URL privately in the session.
 $env:OPENPAYABLES_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/DEDICATED_OPENPAYABLES_DATABASE'
 $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
@@ -74,12 +74,14 @@ From a clean source checkout, install dependencies and run validation against se
 ```powershell
 npm install
 # Set OPENPAYABLES_DATABASE_URL to the dedicated development database.
-# Set OPENPAYABLES_TEST_DATABASE_URL to the separate openpayables_test database.
+# Set OPENPAYABLES_TEST_DATABASE_URL to the separate local openpayables_test database.
+# Set OPENPAYABLES_TEST_ADMIN_DATABASE_URL to its separate local administrator URL.
 npm run check
+Remove-Item Env:OPENPAYABLES_TEST_ADMIN_DATABASE_URL
 .\scripts\technical-preview-smoke.ps1
 ```
 
-Release source `c389493e86955b37a36fa5dce983f980107e6bf0` passed 196 tests across 29 files, ESLint, TypeScript/Vercel compilation, and independent installed-package acceptance. The published tarball contains all 15 migrations; its downloaded SHA-256 was verified against the local release artifact. The hosted TEST milestone accepted genuine signed Stripe events and duplicate reconciliation. No LIVE financial acceptance or independent bank receipt is claimed.
+Accepted alpha.5 application source `46957af36eca75f3a9eb23afd1cb33cd14d10a27`: 212 tests across 32 files, ESLint, TypeScript/Vercel compilation, 17 migrations and independent installed-package HTTP and legacy CLI acceptance. Following the tally-only presentation correction, the targeted component tests, lint, build and visual check passed. The prior alpha.4 hosted TEST milestone accepted genuine signed Stripe events and duplicate reconciliation. No LIVE financial acceptance or independent bank receipt is claimed.
 
 ## Project status
 

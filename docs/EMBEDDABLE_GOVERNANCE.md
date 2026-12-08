@@ -1,6 +1,6 @@
-# Embeddable governance (alpha.5 candidate)
+# Embeddable governance (alpha.5)
 
-Apply migration 017 using the existing migrator. Existing advisory proposals, operator-managed contribution approvals, GitHub recognition and the credit ledger remain available. No financial operations or LIVE activation are part of this candidate.
+Apply migration 017 using the existing migrator. Existing advisory proposals, operator-managed contribution approvals, GitHub recognition and the credit ledger remain available. No financial operations or LIVE activation are part of this release.
 
 ## Policy
 
@@ -25,6 +25,6 @@ Browser-only types: `GovernanceProposal`, `VoteChoice`, `VoteTally` from `openpa
 
 ## Permissions and acceptance
 
-Existing contribution writer deployment remains supported. To opt in, after migration 017 and `contribution_role.sql`, explicitly run `sql/deployment/collective_role_grants.sql` as administrator on the dedicated intended database. It adds proposal/weight/ballot/link access and only proposal closure column updates; no finance grants or existing read-only role changes. Verify effective privileges, including PUBLIC and inherited grants. No hosted provisioning is authorized by this candidate.
+Existing contribution writer deployment remains supported. To opt in, after migration 017 and `contribution_role.sql`, explicitly run `sql/deployment/collective_role_grants.sql` as administrator on the dedicated intended database. It adds proposal/weight/ballot/link access and only proposal closure column updates; no finance grants or existing read-only role changes. Verify effective privileges, including PUBLIC and inherited grants. No hosted provisioning is authorized by this release.
 
 Local tests require `OPENPAYABLES_TEST_DATABASE_URL` (ordinary local owner) and `OPENPAYABLES_TEST_ADMIN_DATABASE_URL` (separate local postgres administrator) as in Implementation 01. The latter is used for rollback-only role tests. Run `npm run check`, clear the administrator variable, then `npm run example:contributions -- --smoke --allow-registry` (or omit `--allow-registry` for cached installs). For browser acceptance launch `npm run example:contributions -- --allow-registry`: Alice submits, operator opens award vote, Bob (seeded 8 points) votes Yes, operator finalizes, Alice sees the award. The synthetic local server uses an owner connection only for fixture simplicity; actual integrations must use dedicated scoped writer and independent reader credentials. No real projects, Stripe operations or remote deployment.
