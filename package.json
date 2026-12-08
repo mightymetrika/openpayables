@@ -12,7 +12,7 @@
     "cli": "tsx src/cli/index.ts",
     "db:migrate": "tsx src/storage/postgres/migrate.ts",
     "test": "vitest run",
-    "test:integration": "vitest run tests/postgres.integration.test.ts tests/finance.integration.test.ts tests/github.integration.test.ts tests/github-approval.integration.test.ts tests/github-app.integration.test.ts tests/github-identity-verification.integration.test.ts tests/operator-setup.integration.test.ts tests/operator-review.integration.test.ts tests/pool.integration.test.ts tests/application-read.integration.test.ts tests/live-pilot.integration.test.ts tests/live-pilot-transfer.integration.test.ts tests/contribution-submissions.integration.test.ts",
+    "test:integration": "vitest run tests/postgres.integration.test.ts tests/finance.integration.test.ts tests/github.integration.test.ts tests/github-approval.integration.test.ts tests/github-app.integration.test.ts tests/github-identity-verification.integration.test.ts tests/operator-setup.integration.test.ts tests/operator-review.integration.test.ts tests/pool.integration.test.ts tests/application-read.integration.test.ts tests/live-pilot.integration.test.ts tests/live-pilot-transfer.integration.test.ts tests/contribution-submissions.integration.test.ts tests/governance.integration.test.ts",
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.vercel.json",
     "check": "npm test && npm run lint && npm run build",
@@ -60,6 +60,10 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
+    "./governance": {
+      "types": "./dist/integration/governance.d.ts",
+      "default": "./dist/integration/governance.js"
+    },
     "./contributions": {
       "types": "./dist/integration/contributions.d.ts",
       "default": "./dist/integration/contributions.js"
@@ -76,6 +80,7 @@
     "docs/TECHNICAL_PREVIEW_RELEASE.md",
     "docs/HOSTED_LIVE_WEBHOOK.md",
     "docs/EMBEDDABLE_CONTRIBUTIONS.md",
+    "docs/EMBEDDABLE_GOVERNANCE.md",
     "README.md",
     "LICENSE"
   ],

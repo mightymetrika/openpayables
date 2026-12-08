@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { once } from "node:events";
 import { OpenPayablesContributions } from "openpayables/contributions";
+import { OpenPayablesGovernance } from "openpayables/governance";
 import { OpenPayablesReadOnly } from "openpayables/read";
 import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -14,6 +15,7 @@ const parsed=new URL(url);
 if(!["postgres:","postgresql:"].includes(parsed.protocol)||!["127.0.0.1","localhost","[::1]"].includes(parsed.hostname)||parsed.pathname!=="/openpayables_test"||parsed.search||parsed.hash)throw new Error("Reference server requires a dedicated local TEST database");
 const projectId=`reference-${randomUUID()}`;
 const contributorId=`alice-${randomUUID()}`;
+const voterId=`bob-${randomUUID()}`;
 const operatorId="reference-operator";
 const cli=new URL("./node_modules/openpayables/dist/cli/index.js",import.meta.url);
 const cliPath=await import("node:url").then(m=>m.fileURLToPath(cli));
@@ -21,13 +23,18 @@ const invoke=(args)=>execFileSync(process.execPath,[cliPath,...args],{stdio:"ign
 invoke(["project","create",projectId,"Synthetic contribution reference"]);
 invoke(["contributor","create",contributorId,"Synthetic Alice"]);
 invoke(["project","join",projectId,contributorId]);
+invoke(["contributor","create",voterId,"Synthetic Bob"]);
+invoke(["project","join",projectId,voterId]);
+invoke(["credit","award",projectId,voterId,"development","large","reference","seed-bob","contributor","Synthetic voting eligibility"]);
+const voter={role:"contributor",projectId,contributorId:voterId};
+const voterToken=randomBytes(32).toString("hex");
 const contributor={role:"contributor",projectId,contributorId};
 const operator={role:"operator",projectId,operatorId};
 const contributorToken=randomBytes(32).toString("hex"),operatorToken=randomBytes(32).toString("hex");
-const sessions=new Map([[contributorToken,contributor],[operatorToken,operator]]);
+const sessions=new Map([[contributorToken,contributor],[operatorToken,operator],[voterToken,voter]]);
 // Local synthetic fixture only: owner URL is used to avoid provisioning credentials in a demo.
 // Real adopters must use the restricted contribution writer and independent read-only login.
-const api=new OpenPayablesContributions(url),reader=new OpenPayablesReadOnly(url);
+const api=new OpenPayablesContributions(url),reader=new OpenPayablesReadOnly(url),governance=new OpenPayablesGovernance(url);
 const html=readFileSync(new URL("./index.html",import.meta.url)),js=readFileSync(new URL("./client.js",import.meta.url));
 const json=(res,status,data)=>{res.writeHead(status,{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));};
 async function body(req){
@@ -46,13 +53,14 @@ const server=createServer(async(req,res)=>{
     if(!scope)return json(res,401,{error:"Valid demonstration token required"});
     if(req.method==="GET"&&req.url==="/api/view"){
       if(scope.role==="contributor"){
-        const [categories,submissions,view]=await Promise.all([api.listCategories(scope),api.listOwnSubmissions(scope),reader.contributorView(scope.projectId,scope.contributorId)]);
-        return json(res,200,{role:scope.role,categories,data:{displayName:view.displayName,points:view.points,recentCredits:view.recentCredits,submissions}});
+        const [categories,submissions,view,proposals]=await Promise.all([api.listCategories(scope),api.listOwnSubmissions(scope),reader.contributorView(scope.projectId,scope.contributorId),governance.listProposals(scope)]);
+        return json(res,200,{role:scope.role,categories,proposals,data:{displayName:view.displayName,points:view.points,recentCredits:view.recentCredits,submissions}});
       }
       const submissions=await api.listPendingSubmissions(scope);
       const ids=[...new Set(submissions.map(s=>s.contributorId))];
       const existingCreditsByContributor=Object.fromEntries(await Promise.all(ids.map(async id=>[id,(await reader.contributorView(scope.projectId,id)).recentCredits])));
-      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor});
+      const [proposals,reservedSubmissionIds]=await Promise.all([governance.listProposals(scope),governance.listOpenAwardSubmissionIds(scope)]);
+      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor,proposals,reservedSubmissionIds});
     }
     if(req.method==="POST"&&req.url==="/api/submit"){
       if(scope.role!=="contributor")return json(res,403,{error:"Contributor access required"});
@@ -64,16 +72,27 @@ const server=createServer(async(req,res)=>{
       const {submissionId,awardSize,reason}=await body(req);
       return json(res,200,awardSize===null?await api.rejectSubmission(scope,submissionId,reason):await api.approveSubmission(scope,submissionId,awardSize,reason));
     }
+    if(req.method==="POST"&&["/api/propose-award","/api/advisory","/api/finalize","/api/vote"].includes(req.url)){
+      if(req.url==="/api/vote"){
+        if(scope.role!=="contributor")return json(res,403,{error:"Contributor access required"});
+        const {proposalId,choice}=await body(req);return json(res,200,await governance.castVote(scope,proposalId,choice));
+      }
+      if(scope.role!=="operator")return json(res,403,{error:"Operator access required"});
+      const input=await body(req);
+      if(req.url==="/api/propose-award")return json(res,200,await governance.openAwardProposal(scope,input.submissionId,input.awardSize,input.reason));
+      if(req.url==="/api/advisory")return json(res,200,await governance.openAdvisoryProposal(scope,input.title,input.description));
+      return json(res,200,await governance.finalizeProposal(scope,input.proposalId));
+    }
     return json(res,404,{error:"Not found"});
   }catch(error){
     // Never expose PostgreSQL details, secrets, or stack traces to browsers.
     const msg=error instanceof Error?error.message:"Request failed";
-    const safe=/^(Invalid |Evidence already submitted|Submission already decided|Submission not found|Contributor not found)/.test(msg)?msg:"Request failed; verify the submission or review input.";
+    const safe=/^(Invalid |Evidence already submitted|Submission already decided|Submission not found|Contributor not found|Collective proposal|Submission requires collective|Vote not permitted|Cannot open a vote|Proposal not found)/.test(msg)?msg:"Request failed; verify the submission or review input.";
     if(!res.headersSent)json(res,400,{error:safe});else res.end();
   }
 });
 server.listen(0,"127.0.0.1");await once(server,"listening");origin=`http://127.0.0.1:${server.address().port}`;
-async function close(){await new Promise(resolve=>server.close(resolve));await Promise.all([api.close(),reader.close()]);}
+async function close(){await new Promise(resolve=>server.close(resolve));await Promise.all([api.close(),reader.close(),governance.close()]);}
 if(process.argv.includes("--smoke")){
   const request=(token,path,method="GET",data)=>fetch(origin+path,{method,headers:{Authorization:`Bearer ${token}`,"Content-Type":"application/json"},...(data?{body:JSON.stringify(data)}:{})});
   try{
@@ -90,8 +109,21 @@ if(process.argv.includes("--smoke")){
     const view=await(await request(contributorToken,"/api/view")).json();assert.equal(view.data.points,3);assert.equal(view.data.submissions[0].decision.outcome,"approved");assert.equal(view.data.recentCredits.length,1);
     assert.equal((await(await request(operatorToken,"/api/view")).json()).submissions.length,0);
     console.log("Installed package HTTP contribution workflow PASS (scope, concurrent approval, dashboard).");
+    const next=await(await request(contributorToken,"/api/submit","POST",{...input,evidenceRef:"example:collective"})).json();
+    const terms={submissionId:next.id,awardSize:"large",reason:"Collectively reviewed"};
+    assert.equal((await request(contributorToken,"/api/propose-award","POST",terms)).status,403);
+    const opened=await request(operatorToken,"/api/propose-award","POST",terms);assert.equal(opened.status,200);const proposal=await opened.json();
+    assert.equal(proposal.tally.eligibleWeight,8);
+    assert.equal((await request(operatorToken,"/api/decision","POST",terms)).status,400);
+    assert.equal((await request(contributorToken,"/api/vote","POST",{proposalId:proposal.id,choice:"yes"})).status,400);
+    assert.equal((await request(operatorToken,"/api/finalize","POST",{proposalId:proposal.id})).status,400);
+    assert.equal((await request(voterToken,"/api/vote","POST",{proposalId:proposal.id,choice:"yes"})).status,200);
+    const results=await Promise.all([request(operatorToken,"/api/finalize","POST",{proposalId:proposal.id}),request(operatorToken,"/api/finalize","POST",{proposalId:proposal.id})]);
+    assert.ok(results.every(r=>r.status===200));const [x,y]=await Promise.all(results.map(r=>r.json()));assert.equal(x.collective.creditEventId,y.collective.creditEventId);
+    const finalView=await(await request(contributorToken,"/api/view")).json();assert.equal(finalView.data.points,11);assert.equal(finalView.data.submissions.find(s=>s.id===next.id).decision.outcome,"approved");
+    console.log("Installed package HTTP collective governance PASS (eligibility, bypass rejection, concurrent finalization, dashboard).");
   }finally{await close();}
 }else{
-  console.log(`Reference application: ${origin}\nContributor token: ${contributorToken}\nOperator token: ${operatorToken}\nSynthetic project: ${projectId}\nPress Ctrl+C to stop.`);
+  console.log(`Reference application: ${origin}\nContributor token: ${contributorToken}\nVoter token (Synthetic Bob): ${voterToken}\nOperator token: ${operatorToken}\nSynthetic project: ${projectId}\nPress Ctrl+C to stop.`);
   process.once("SIGINT",()=>{void close();});process.once("SIGTERM",()=>{void close();});
 }

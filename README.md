@@ -90,3 +90,5 @@ Development now prioritizes real adoption over speculative functionality. LIVE e
 ## License
 
 [MIT](LICENSE).
+
+For the optional embeddable governance and collective award workflow, see [EMBEDDABLE_GOVERNANCE.md](docs/EMBEDDABLE_GOVERNANCE.md).

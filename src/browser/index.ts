@@ -29,3 +29,13 @@ export interface ContributionDashboardData {
 }
 
 export interface ReviewCreditEvidence { id: string; source: string; sourceId: string; category: string; pointsDelta: number; reason: string }
+
+export type { VoteChoice, VoteTally } from "../core/voting.js";
+import type { VoteChoice, VoteTally } from "../core/voting.js";
+export interface GovernanceProposal {
+  id: string; title: string; description: string; status: "open" | "closed";
+  openedAt: string; closedAt: string | null; tally: VoteTally;
+  myWeight: number; myVote: VoteChoice | null;
+  collective: null | { submissionId: string; recipientName: string; evidenceRef: string; awardSize: AwardSize; reason: string; deadline: string; outcome: "approved" | "declined" | null; creditEventId: string | null };
+  canVote: boolean; canFinalize: boolean;
+}

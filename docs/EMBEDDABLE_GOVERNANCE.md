@@ -1,0 +1,30 @@
+# Embeddable governance (alpha.5 candidate)
+
+Apply migration 017 using the existing migrator. Existing advisory proposals, operator-managed contribution approvals, GitHub recognition and the credit ledger remain available. No financial operations or LIVE activation are part of this candidate.
+
+## Policy
+
+An authorized operator may open an advisory proposal or reserve an undecided submission for a specific award vote (one proposal per submission). Collective award terms are immutable: recipient, evidence, size (1/3/8), reason and deadline. The existing proposal weight snapshot excludes the award recipient, and includes other contributors with positive accumulated project credits. If there are no eligible voters, opening rolls back; direct operator approval remains available. A lone eligible non-recipient can decide the vote. A host must map one verified identity per contributor; reciprocal voting and concentration of voting power remain possible. Do not use this mechanism as an automatic entitlement to payment or ownership.
+
+The deadline is 168 hours after opening (UTC instants); votes are immutable, Yes/No/Abstain. Strictly more than half of **all** eligible weight must vote Yes. Abstentions, ties and uncast weight do not count toward passage. Finalization is allowed once every eligible weight has voted or the deadline arrives. After the deadline, votes are refused. An authorized operator must explicitly finalize. Approval inserts the existing award and decision and closes the proposal in one transaction; decline records no credit. Retries of identical opening/ballot requests and finalization are idempotent. No fallback operator approval or cancellation of a reserved submission is offered in this initial implementation. Correct disputes or ledger conflicts via explicit audited operator procedures, not by rewriting history. Existing manual/GitHub evidence is still an operator duplicate-review responsibility; unrelated manual awards are not governed by this feature.
+
+Ordinary legacy advisory proposals remain advisory and retain their existing closure behavior. New collective proposals cannot use legacy advisory closure or operator submission approval; collective votes identify the voter. Existing trusted direct database/CLI administrators still possess their assigned permissions; the application boundary assumes trusted host servers and database administrators. This is not a defense against malicious database owners or host operators who can impersonate identities or manually issue unrelated credits.
+
+## Integration
+
+Server only: `import { OpenPayablesGovernance } from "openpayables/governance"`. Construct using the dedicated host-server connection; close the instance on shutdown. Use exactly the same authenticated contributor/operator scopes as `openpayables/contributions`, never trust browser-supplied actor, project or role. Membership is checked for contributor requests; the host must enforce project operator authorization before constructing an operator scope. Methods:
+
+- `listProposals(scope, offset = 0)` returns 50 proposals and aggregate tallies, own ballot/weight and allowed-action flags. Project members can view proposal titles, descriptions, collective recipient, evidence reference and reason; only submit evidence suitable for project-wide governance. Do not place secrets or sensitive research material in these fields. Aggregate results are visible while voting is open. Flags are UI hints, never security checks.
+- `listOpenAwardSubmissionIds(operatorScope)` returns reserved pending submission IDs for the review queue.
+- `openAdvisoryProposal(operatorScope, title, description)` creates a normal advisory proposal.
+- `openAwardProposal(operatorScope, submissionId, awardSize, reason)` opens a bound award vote.
+- `castVote(contributorScope, proposalId, choice)` uses the authenticated contributor only.
+- `finalizeProposal(operatorScope, proposalId)` closes advisory proposals or executes the fixed collective rule atomically.
+
+Browser-only types: `GovernanceProposal`, `VoteChoice`, `VoteTally` from `openpayables/browser`. React: `GovernancePanel` accepts data plus host-provided `onVote`, `onFinalize`, `onOpenAdvisory` callbacks. `ContributionReviewQueue` optionally accepts `onProposeAward` and `reservedSubmissionIds`; keep both unset for the original direct-only UI. `ContributorDashboard` optionally accepts `collectiveProposals`. Hosts should refresh authoritative state after mutations and while waiting for a deadline. Host manages pagination; the reference app shows only the first page. The review queue continues to use recent credit evidence for operator checks. Existing UI without governance props is unchanged.
+
+## Permissions and acceptance
+
+Existing contribution writer deployment remains supported. To opt in, after migration 017 and `contribution_role.sql`, explicitly run `sql/deployment/collective_role_grants.sql` as administrator on the dedicated intended database. It adds proposal/weight/ballot/link access and only proposal closure column updates; no finance grants or existing read-only role changes. Verify effective privileges, including PUBLIC and inherited grants. No hosted provisioning is authorized by this candidate.
+
+Local tests require `OPENPAYABLES_TEST_DATABASE_URL` (ordinary local owner) and `OPENPAYABLES_TEST_ADMIN_DATABASE_URL` (separate local postgres administrator) as in Implementation 01. The latter is used for rollback-only role tests. Run `npm run check`, clear the administrator variable, then `npm run example:contributions -- --smoke --allow-registry` (or omit `--allow-registry` for cached installs). For browser acceptance launch `npm run example:contributions -- --allow-registry`: Alice submits, operator opens award vote, Bob (seeded 8 points) votes Yes, operator finalizes, Alice sees the award. The synthetic local server uses an owner connection only for fixture simplicity; actual integrations must use dedicated scoped writer and independent reader credentials. No real projects, Stripe operations or remote deployment.

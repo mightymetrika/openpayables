@@ -38,6 +38,29 @@ export async function insertCreditAward(db: Pool | PoolClient, input: AwardInput
   return result.rows[0];
 }
 
+/** Shared proposal opening and frozen weights. Call within a transaction. */
+export async function insertProposal(db: PoolClient, projectId: string, title: string, description: string, operator: string, excludedContributor?: string) {
+  const id = randomUUID();
+  const result = await db.query(
+    `INSERT INTO openpayables.proposals(id,project_id,title,description,opened_by)
+     VALUES($1,$2,$3,$4,$5) RETURNING id,project_id,title,status,opened_at`,
+    [id, requireText(projectId, "project ID"), requireText(title, "title"),
+      description ?? "", requireText(operator, "operator")],
+  );
+  const weights = await db.query(
+    `INSERT INTO openpayables.proposal_weights(proposal_id, contributor_id, weight)
+     SELECT $1, contributor_id, SUM(points_delta)::INTEGER
+     FROM openpayables.credit_events
+     WHERE project_id=$2 AND ($3::text IS NULL OR contributor_id<>$3)
+     GROUP BY contributor_id
+     HAVING SUM(points_delta) > 0
+     RETURNING contributor_id,weight`,
+    [id, projectId, excludedContributor ?? null],
+  );
+  if (weights.rowCount === 0) throw new Error("Cannot open a vote without approved contribution points");
+  return { ...result.rows[0], weights: weights.rows };
+}
+
 /** PostgreSQL adapter: never imports Supabase, Prisma, Clerk or Next.js. */
 export class OpenPayablesStore {
   constructor(private readonly pool: Pool) {}
@@ -170,27 +193,7 @@ export class OpenPayablesStore {
   }
 
   async openProposal(projectId: string, title: string, description: string, operator: string) {
-    return this.transaction(async (db) => {
-      const id = randomUUID();
-      const result = await db.query(
-        `INSERT INTO openpayables.proposals(id,project_id,title,description,opened_by)
-         VALUES($1,$2,$3,$4,$5) RETURNING id,project_id,title,status,opened_at`,
-        [id, requireText(projectId, "project ID"), requireText(title, "title"),
-          description ?? "", requireText(operator, "operator")],
-      );
-      const weights = await db.query(
-        `INSERT INTO openpayables.proposal_weights(proposal_id, contributor_id, weight)
-         SELECT $1, contributor_id, SUM(points_delta)::INTEGER
-         FROM openpayables.credit_events
-         WHERE project_id=$2
-         GROUP BY contributor_id
-         HAVING SUM(points_delta) > 0
-         RETURNING contributor_id,weight`,
-        [id, projectId],
-      );
-      if (weights.rowCount === 0) throw new Error("Cannot open a vote without approved contribution points");
-      return { ...result.rows[0], weights: weights.rows };
-    });
+    return this.transaction(db => insertProposal(db, projectId, title, description, operator));
   }
 
   async castVote(proposalId: string, contributorId: string, choice: VoteChoice, operator: string) {

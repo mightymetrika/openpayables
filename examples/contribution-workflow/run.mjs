@@ -19,7 +19,7 @@ const tmp=mkdtempSync(join(tmpdir(),"openpayables-contribution-"));
 const npm=(args,cwd,stdio="inherit")=>execFileSync(process.execPath,[process.env.npm_execpath,...args],{cwd,stdio});
 try {
   const packed=JSON.parse(npm(["pack","--ignore-scripts","--json","--pack-destination",tmp],root,"pipe").toString())[0];
-  for(const path of ["dist/browser/index.js","dist/react/index.js","dist/integration/contributions.js","sql/016_contribution_submissions.sql"]) if(!packed.files.some(f=>f.path===path)) throw new Error(`Missing package file ${path}`);
+  for(const path of ["dist/browser/index.js","dist/react/index.js","dist/integration/contributions.js","sql/016_contribution_submissions.sql","sql/017_collective_approval.sql","dist/integration/governance.js"]) if(!packed.files.some(f=>f.path===path)) throw new Error(`Missing package file ${path}`);
   writeFileSync(join(tmp,"package.json"),JSON.stringify({name:"contribution-reference",private:true,type:"module",version:"1.0.0"}));
   npm(["install",online?"--prefer-offline":"--offline","--ignore-scripts","--no-audit","--no-fund",join(tmp,packed.filename),"react@19.2.8","react-dom@19.2.8"],tmp);
   for(const f of ["client.tsx","server.mjs","index.html"])copyFileSync(join(here,f),join(tmp,f));

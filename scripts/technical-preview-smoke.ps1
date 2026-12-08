@@ -26,11 +26,11 @@ try {
     if ($packages.Count -ne 1) { throw 'Expected exactly one npm package.' }
     $package = $packages[0]
     $paths = @($package.files | ForEach-Object { [string]$_.path })
-    foreach ($needed in @('dist/cli/index.js', 'dist/storage/postgres/migrate.js', 'dist/integration/read.js', 'dist/cli/live-readiness.js', 'dist/server/index.js', 'dist/server/hosted-live-webhook.js', 'sql/011_checkpoint_c13.sql', 'sql/012_live_pilot_approval.sql', 'sql/013_live_pilot_transfer.sql', 'sql/014_live_pilot_payout.sql', 'sql/015_live_webhook_observations.sql', 'sql/016_contribution_submissions.sql', 'dist/browser/index.js', 'dist/react/index.js', 'dist/integration/contributions.js', 'docs/TECHNICAL_PREVIEW_RELEASE.md', 'docs/HOSTED_LIVE_WEBHOOK.md', 'docs/EMBEDDABLE_CONTRIBUTIONS.md', 'sql/001_checkpoint_a.sql', 'package.json', 'README.md', 'LICENSE')) {
+    foreach ($needed in @('dist/cli/index.js', 'dist/storage/postgres/migrate.js', 'dist/integration/read.js', 'dist/cli/live-readiness.js', 'dist/server/index.js', 'dist/server/hosted-live-webhook.js', 'sql/011_checkpoint_c13.sql', 'sql/012_live_pilot_approval.sql', 'sql/013_live_pilot_transfer.sql', 'sql/014_live_pilot_payout.sql', 'sql/015_live_webhook_observations.sql', 'sql/016_contribution_submissions.sql', 'sql/017_collective_approval.sql', 'dist/integration/governance.js', 'docs/EMBEDDABLE_GOVERNANCE.md', 'dist/browser/index.js', 'dist/react/index.js', 'dist/integration/contributions.js', 'docs/TECHNICAL_PREVIEW_RELEASE.md', 'docs/HOSTED_LIVE_WEBHOOK.md', 'docs/EMBEDDABLE_CONTRIBUTIONS.md', 'sql/001_checkpoint_a.sql', 'package.json', 'README.md', 'LICENSE')) {
         if ($paths -notcontains $needed) { throw "Missing package file: $needed" }
     }
     foreach ($path in $paths) {
-        if ($path -notmatch '^(dist/|sql/|docs/(TECHNICAL_PREVIEW_RELEASE|HOSTED_LIVE_WEBHOOK|EMBEDDABLE_CONTRIBUTIONS)\.md$|README\.md$|LICENSE$|package\.json$)') { throw "Unexpected packaged file: $path" }
+        if ($path -notmatch '^(dist/|sql/|docs/(TECHNICAL_PREVIEW_RELEASE|HOSTED_LIVE_WEBHOOK|EMBEDDABLE_CONTRIBUTIONS|EMBEDDABLE_GOVERNANCE)\.md$|README\.md$|LICENSE$|package\.json$)') { throw "Unexpected packaged file: $path" }
         if ($path -match '(?i)(\.env|\.pem$|\.key$|node_modules|\.git/)') { throw "Potential secret or local artifact packaged: $path" }
     }
     $tarball = Join-Path $working ([string]$package.filename)

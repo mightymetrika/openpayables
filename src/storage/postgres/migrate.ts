@@ -21,6 +21,7 @@ const migrations = [
   { version: "014_live_pilot_payout", url: new URL("../../../sql/014_live_pilot_payout.sql", import.meta.url) },
   { version: "015_live_webhook_observations", url: new URL("../../../sql/015_live_webhook_observations.sql", import.meta.url) },
   { version: "016_contribution_submissions", url: new URL("../../../sql/016_contribution_submissions.sql", import.meta.url) },
+  { version: "017_collective_approval", url: new URL("../../../sql/017_collective_approval.sql", import.meta.url) },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

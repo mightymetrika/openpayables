@@ -4,6 +4,12 @@
 
 **Packaging validation (Windows PowerShell 5.1, December 3, 2026):** 196 tests across 29 files, ESLint, TypeScript/Vercel compilation, and independent installed-package smoke passed. The smoke installed the tarball outside the repository, verified installed binaries, server exports and read-only integration, all 15 migrations, and synthetic 8:3 votes with a 2,000-cent revenue basis yielding 1,455/545 cents. It used only the dedicated local TEST database and performed no external GitHub/Stripe calls. The published tarball and checksum were downloaded and verified against the local artifact; the release tag points to the accepted source. A documentation-only closeout does not replace the original release assets.
 
+## Alpha.5 development candidate (feature accepted; not yet published)
+
+The current development candidate adds migrations 016 and 017, trusted server exports `openpayables/contributions` and `openpayables/governance`, and browser-safe `openpayables/browser` and `openpayables/react` exports (optional React peer). See [embeddable contributions](EMBEDDABLE_CONTRIBUTIONS.md) and [embeddable governance](EMBEDDABLE_GOVERNANCE.md). The host application remains responsible for authentication, authorization and server-side identity mapping. The public release instructions in this guide still refer to alpha.4 until alpha.5 publication. Embedded browser components are now supported by the candidate; the standalone hosted service exclusions and TEST-only financial execution remain unchanged.
+
+For alpha.5 development validation, use the separate local TEST owner and administrator URLs described in the contribution guide; clear the administrator variable after `npm run check`. Run `npm run example:contributions -- --smoke --allow-registry` for independent installed-package browser/API acceptance and `scripts/technical-preview-smoke.ps1` for the legacy installed CLI/read-only acceptance. Both must target only the dedicated local TEST database. The candidate passed the 212-test suite and both browser workflows; the legacy installed CLI smoke is a separate closeout gate. No LIVE provisioning or payment is authorized.
+
 ## What ships
 
 A Node.js 24+ tarball (`openpayables-0.2.0-alpha.4.tgz`) built with `npm pack`. It contains compiled JavaScript + declarations, 15 versioned PostgreSQL migrations, the README, this public installation guide and MIT license. Installed entry points are:
