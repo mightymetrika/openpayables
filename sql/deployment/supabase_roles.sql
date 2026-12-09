@@ -10,8 +10,8 @@ BEGIN
     RAISE EXCEPTION 'Expected a fresh dedicated Supabase database named postgres';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'openpayables') OR
-     (SELECT count(*) FROM openpayables.schema_migrations) <> 17 THEN
-    RAISE EXCEPTION 'Run and verify the 17 OpenPayables migrations before provisioning roles';
+     (SELECT count(*) FROM openpayables.schema_migrations) <> 18 THEN
+    RAISE EXCEPTION 'Run and verify the 18 OpenPayables migrations before provisioning roles';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('openpayables_operator','openpayables_app_ro')) THEN
     RAISE EXCEPTION 'OpenPayables role already exists; inspect it before re-provisioning';
@@ -34,7 +34,7 @@ GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA openpayables TO openpayable
 REVOKE ALL ON openpayables.schema_migrations, openpayables.live_pilot_approvals, openpayables.live_pilot_attempts, openpayables.live_pilot_transfer_observations, openpayables.live_pilot_payout_observations FROM openpayables_operator;
 
 -- Contribution intake has a separately provisioned writer (contribution_role.sql).
-REVOKE ALL ON openpayables.contribution_submissions, openpayables.contribution_submission_decisions, openpayables.collective_award_proposals FROM openpayables_operator;
+REVOKE ALL ON openpayables.contribution_submissions, openpayables.contribution_submission_decisions, openpayables.collective_award_proposals, openpayables.collective_award_cancellations, openpayables.project_approval_policies, openpayables.project_approval_policy_history FROM openpayables_operator;
 
 -- Browser-facing application server: only the released read API's 15 relations.
 -- Column-level grants avoid access to unrelated payment and funding fields.

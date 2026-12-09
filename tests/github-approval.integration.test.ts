@@ -5,6 +5,7 @@ import { migrate } from "../src/storage/postgres/migrate.js";
 import { OpenPayablesStore } from "../src/storage/postgres/repository.js";
 import { OpenPayablesFinance } from "../src/storage/postgres/finance.js";
 import { OpenPayablesGitHub } from "../src/storage/postgres/github.js";
+import { OpenPayablesGovernance } from "../src/integration/governance.js";
 import type { GitHubCandidate, GitHubRepository } from "../src/github/discovery.js";
 
 const url = process.env.OPENPAYABLES_TEST_DATABASE_URL;
@@ -125,5 +126,19 @@ suite("C8 candidate identity and approval to TEST dollar allocation (DEDICATED t
     expect((await store.balances(project)).map((x) => x.points)).toEqual([9, 3]);
     await expect(pool.query("DELETE FROM openpayables.github_identity_links WHERE project_id=$1", [project]))
       .rejects.toThrow(/immutable/);
+  });
+  it("blocks a new GitHub award under collective-required mode and permits it after fallback", async () => {
+    const gov=new OpenPayablesGovernance(url!);
+    const lead={role:"lead" as const,projectId:project,leadId:"project-lead"};
+    try {
+      const next=createCandidate("pr_author",10,989);
+      await github.importCandidates(project,repo,[next]);
+      await gov.changeApprovalPolicy(lead,{mode:"collective_required",expectedRevision:0,reason:"Require votes"});
+      await expect(github.approveCandidate(project,repo.id,next.candidateKey,"small","Accepted", "operator")).rejects.toThrow(/Approval policy/);
+      expect((await store.creditHistory(project))).toHaveLength(3);
+      expect((await github.candidates(project)).candidates.find(c=>c.candidateKey===next.candidateKey)?.awardId).toBeNull();
+      await gov.changeApprovalPolicy(lead,{mode:"operator_only",expectedRevision:1,reason:"Fallback"});
+      expect(await github.approveCandidate(project,repo.id,next.candidateKey,"small","Accepted","operator")).toMatchObject({approvedNow:true,points:1});
+    } finally {await gov.close();}
   });
 });

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { AWARD_POINTS } from "../src/browser/index.js";
-import { ContributionSubmissionForm, ContributionReviewQueue, ContributorDashboard, GovernancePanel } from "../src/react/index.js";
+import { ContributionSubmissionForm, ContributionReviewQueue, ContributorDashboard, GovernancePanel, ProjectGovernanceSettings } from "../src/react/index.js";
 describe("browser-only contribution toolkit",()=>{
   it("exports the original rubric and browser-only bundles",async()=>{
     expect(AWARD_POINTS).toEqual({small:1,medium:3,large:8});
@@ -18,6 +18,8 @@ describe("browser-only contribution toolkit",()=>{
     expect(voting).toMatch(/<dt>Uncast<\/dt><dd[^>]*>3<\/dd>/);
     expect(voting).toMatch(/<dt[^>]*>Eligible weight<\/dt><dd[^>]*>3<\/dd>/);
     const manager=renderToStaticMarkup(createElement(GovernancePanel,{proposals:[{...p,canVote:false}],onFinalize:async()=>{}}));expect(manager).toContain("Finalize award vote");expect(manager).toContain("disabled");expect(manager).not.toContain("Cast vote");
+    const lead=renderToStaticMarkup(createElement(GovernancePanel,{proposals:[p],onCancelAward:async()=>{}}));expect(lead).toContain("Cancel award vote");expect(manager).not.toContain("Cancel award vote");
+    const cancelled=renderToStaticMarkup(createElement(GovernancePanel,{proposals:[{...p,status:"closed",canVote:false,cancellation:{cancelledBy:"Lead",reason:"Technical recovery",cancelledAt:"2026-12-09T00:00:00Z"}}],onCancelAward:async()=>{},onFinalize:async()=>{}}));expect(cancelled).toContain("Technical recovery");expect(cancelled).not.toContain("Cancel award vote");expect(cancelled).not.toContain("Finalize award vote");
     const recipient=renderToStaticMarkup(createElement(GovernancePanel,{proposals:[{...p,myWeight:0,canVote:false}],onVote:async()=>{}}));expect(recipient).toContain("not eligible");expect(recipient).not.toContain("Cast vote");
   });
   it("renders accessible form, empty queue and dashboard without host framework",()=>{
@@ -25,5 +27,15 @@ describe("browser-only contribution toolkit",()=>{
     expect(form).toContain("Evidence reference");expect(form).toContain("required");expect(form).toContain("<label");
     const queue=renderToStaticMarkup(createElement(ContributionReviewQueue,{submissions:[],onDecision:async()=>{}}));expect(queue).toContain("No pending submissions");
     const dashboard=renderToStaticMarkup(createElement(ContributorDashboard,{data:{displayName:"<Alice>",points:8,recentCredits:[],submissions:[]}}));expect(dashboard).toContain("8 points");expect(dashboard).toContain("&lt;Alice&gt;");expect(dashboard).toContain("not guaranteed payments");
+  });
+  it("renders policy-specific review controls and project-lead-only settings",()=>{
+    const submission={id:"s",projectId:"p",contributorId:"c",displayName:"Alice",category:"development",description:"Work",evidenceRef:"demo",submittedAt:"2026-12-09T00:00:00Z",decision:null};
+    const props={submissions:[submission],onDecision:async()=>{},onProposeAward:async()=>{}};
+    const operator=renderToStaticMarkup(createElement(ContributionReviewQueue,{...props,approvalMode:"operator_only"}));expect(operator).toContain("Approve award");expect(operator).not.toContain("Open award vote");
+    const flexible=renderToStaticMarkup(createElement(ContributionReviewQueue,{...props,approvalMode:"flexible"}));expect(flexible).toContain("Approve award");expect(flexible).toContain("Open award vote");
+    const collective=renderToStaticMarkup(createElement(ContributionReviewQueue,{...props,approvalMode:"collective_required"}));expect(collective).not.toContain("Approve award");expect(collective).toContain("Open award vote");expect(collective).toContain("Decline");
+    const policy={mode:"operator_only" as const,revision:1,history:[{revision:1,previousMode:"flexible" as const,mode:"operator_only" as const,changedBy:"Lead",reason:"Fallback",changedAt:"2026-12-09T00:00:00Z"}]};
+    const reader=renderToStaticMarkup(createElement(ProjectGovernanceSettings,{policy}));expect(reader).toContain("Fallback");expect(reader).not.toContain("Save approval policy");
+    const lead=renderToStaticMarkup(createElement(ProjectGovernanceSettings,{policy,onChangePolicy:async()=>{}}));expect(lead).toContain("Save approval policy");expect(lead).toContain("Reason for change");
   });
 });

@@ -38,4 +38,16 @@ export interface GovernanceProposal {
   myWeight: number; myVote: VoteChoice | null;
   collective: null | { submissionId: string; recipientName: string; evidenceRef: string; awardSize: AwardSize; reason: string; deadline: string; outcome: "approved" | "declined" | null; creditEventId: string | null };
   canVote: boolean; canFinalize: boolean;
+  cancellation?: AwardCancellation | null;
 }
+
+export type ApprovalPolicy = "operator_only" | "flexible" | "collective_required";
+export interface ApprovalPolicyChange {
+  revision: number; previousMode: ApprovalPolicy; mode: ApprovalPolicy;
+  changedBy: string; reason: string; changedAt: string;
+}
+export interface ProjectApprovalPolicy {
+  mode: ApprovalPolicy; revision: number; history: ApprovalPolicyChange[];
+}
+export interface ApprovalPolicyInput { mode: ApprovalPolicy; expectedRevision: number; reason: string }
+export interface AwardCancellation { cancelledBy: string; reason: string; cancelledAt: string }

@@ -1,6 +1,6 @@
 # Embeddable contribution workflow (alpha.5)
 
-This is an additive alpha.5 toolkit. The existing CLI manual and GitHub recognition, governance, read API and TEST/LIVE financial controls are unchanged. No contribution approval creates a payment, funding event, allocation or financial obligation.
+This toolkit was introduced in alpha.5. Alpha.6 adds project approval policies and cancellation (see `EMBEDDABLE_GOVERNANCE.md`); direct approval and CLI/manual/GitHub positive awards are available only when the selected policy permits them. Existing read API and TEST/LIVE financial controls are unchanged. No contribution approval creates a payment, funding event, allocation or financial obligation.
 
 ## Package interfaces
 

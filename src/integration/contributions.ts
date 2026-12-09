@@ -59,7 +59,7 @@ export class OpenPayablesContributions {
   async close() { await this.pool.end(); }
   private async transaction<T>(work: (db: PoolClient) => Promise<T>): Promise<T> {
     const db = await this.pool.connect();
-    try { await db.query("BEGIN"); const result = await work(db); await db.query("COMMIT"); return result; }
+    try { await db.query("BEGIN ISOLATION LEVEL READ COMMITTED"); const result = await work(db); await db.query("COMMIT"); return result; }
     catch (error) { await db.query("ROLLBACK"); throw error; }
     finally { db.release(); }
   }

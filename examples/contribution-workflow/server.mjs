@@ -31,7 +31,10 @@ const voterToken=randomBytes(32).toString("hex");
 const contributor={role:"contributor",projectId,contributorId};
 const operator={role:"operator",projectId,operatorId};
 const contributorToken=randomBytes(32).toString("hex"),operatorToken=randomBytes(32).toString("hex");
-const sessions=new Map([[contributorToken,contributor],[operatorToken,operator],[voterToken,voter]]);
+const leadToken=randomBytes(32).toString("hex");
+const lead={role:"lead",projectId,leadId:"reference-project-lead"};
+// The lead also has operator rights in this fixture; the ordinary operator cannot change policy.
+const sessions=new Map([[contributorToken,contributor],[operatorToken,operator],[voterToken,voter],[leadToken,{...operator,operatorId:lead.leadId}]]);
 // Local synthetic fixture only: owner URL is used to avoid provisioning credentials in a demo.
 // Real adopters must use the restricted contribution writer and independent read-only login.
 const api=new OpenPayablesContributions(url),reader=new OpenPayablesReadOnly(url),governance=new OpenPayablesGovernance(url);
@@ -51,16 +54,23 @@ const server=createServer(async(req,res)=>{
     const auth=req.headers.authorization;
     const scope=typeof auth==="string"&&auth.startsWith("Bearer ")?sessions.get(auth.slice(7)):undefined;
     if(!scope)return json(res,401,{error:"Valid demonstration token required"});
+    const canManagePolicy=auth===`Bearer ${leadToken}`;
     if(req.method==="GET"&&req.url==="/api/view"){
       if(scope.role==="contributor"){
-        const [categories,submissions,view,proposals]=await Promise.all([api.listCategories(scope),api.listOwnSubmissions(scope),reader.contributorView(scope.projectId,scope.contributorId),governance.listProposals(scope)]);
-        return json(res,200,{role:scope.role,categories,proposals,data:{displayName:view.displayName,points:view.points,recentCredits:view.recentCredits,submissions}});
+        const [categories,submissions,view,proposals,policy]=await Promise.all([api.listCategories(scope),api.listOwnSubmissions(scope),reader.contributorView(scope.projectId,scope.contributorId),governance.listProposals(scope),governance.getApprovalPolicy(scope)]);
+        return json(res,200,{role:scope.role,categories,proposals,policy,data:{displayName:view.displayName,points:view.points,recentCredits:view.recentCredits,submissions}});
       }
       const submissions=await api.listPendingSubmissions(scope);
       const ids=[...new Set(submissions.map(s=>s.contributorId))];
       const existingCreditsByContributor=Object.fromEntries(await Promise.all(ids.map(async id=>[id,(await reader.contributorView(scope.projectId,id)).recentCredits])));
-      const [proposals,reservedSubmissionIds]=await Promise.all([governance.listProposals(scope),governance.listOpenAwardSubmissionIds(scope)]);
-      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor,proposals,reservedSubmissionIds});
+      const [proposals,reservedSubmissionIds,policy]=await Promise.all([governance.listProposals(scope),governance.listOpenAwardSubmissionIds(scope),governance.getApprovalPolicy(scope)]);
+      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor,proposals,reservedSubmissionIds,policy,canManagePolicy});
+    }
+    if(req.method==="POST"&&["/api/policy","/api/cancel-award"].includes(req.url)){
+      if(!canManagePolicy)return json(res,403,{error:"Project lead access required"});
+      const input=await body(req);
+      if(req.url==="/api/policy")return json(res,200,await governance.changeApprovalPolicy(lead,{mode:input.mode,expectedRevision:input.expectedRevision,reason:input.reason}));
+      return json(res,200,await governance.cancelAwardProposal(lead,input.proposalId,input.reason));
     }
     if(req.method==="POST"&&req.url==="/api/submit"){
       if(scope.role!=="contributor")return json(res,403,{error:"Contributor access required"});
@@ -87,7 +97,7 @@ const server=createServer(async(req,res)=>{
   }catch(error){
     // Never expose PostgreSQL details, secrets, or stack traces to browsers.
     const msg=error instanceof Error?error.message:"Request failed";
-    const safe=/^(Invalid |Evidence already submitted|Submission already decided|Submission not found|Contributor not found|Collective proposal|Submission requires collective|Vote not permitted|Cannot open a vote|Proposal not found)/.test(msg)?msg:"Request failed; verify the submission or review input.";
+    const safe=/^(Invalid |Evidence already submitted|Submission already decided|Submission not found|Contributor not found|Collective proposal|Submission requires collective|Vote not permitted|Cannot open a vote|Proposal not found|Approval policy|Project not found)/.test(msg)?msg:"Request failed; verify the submission or review input.";
     if(!res.headersSent)json(res,400,{error:safe});else res.end();
   }
 });
@@ -122,8 +132,29 @@ if(process.argv.includes("--smoke")){
     assert.ok(results.every(r=>r.status===200));const [x,y]=await Promise.all(results.map(r=>r.json()));assert.equal(x.collective.creditEventId,y.collective.creditEventId);
     const finalView=await(await request(contributorToken,"/api/view")).json();assert.equal(finalView.data.points,11);assert.equal(finalView.data.submissions.find(s=>s.id===next.id).decision.outcome,"approved");
     console.log("Installed package HTTP collective governance PASS (eligibility, bypass rejection, concurrent finalization, dashboard).");
+    const change={mode:"collective_required",expectedRevision:0,reason:"Enable collective review"};
+    assert.equal((await request(operatorToken,"/api/policy","POST",change)).status,403);
+    assert.equal((await request(contributorToken,"/api/policy","POST",change)).status,403);
+    assert.equal((await request(leadToken,"/api/policy","POST",change)).status,200);
+    const third=await(await request(contributorToken,"/api/submit","POST",{...input,evidenceRef:"example:policy"})).json();
+    const thirdTerms={submissionId:third.id,awardSize:"small",reason:"New award"};
+    assert.equal((await request(operatorToken,"/api/decision","POST",thirdTerms)).status,400);
+    const thirdVote=await(await request(operatorToken,"/api/propose-award","POST",thirdTerms)).json();
+    assert.ok(thirdVote.id);
+    assert.equal((await request(voterToken,"/api/vote","POST",{proposalId:thirdVote.id,choice:"no"})).status,200);
+    assert.equal((await request(leadToken,"/api/policy","POST",{mode:"operator_only",expectedRevision:1,reason:"Temporary fallback"})).status,200);
+    assert.equal((await request(operatorToken,"/api/decision","POST",thirdTerms)).status,400);
+    const cancel={proposalId:thirdVote.id,reason:"Voting recovery"};
+    assert.equal((await request(operatorToken,"/api/cancel-award","POST",cancel)).status,403);
+    const cancelled=await request(leadToken,"/api/cancel-award","POST",cancel);assert.equal(cancelled.status,200);
+    const cancellation=await cancelled.json();assert.equal(cancellation.tally.no,8);assert.equal(cancellation.cancellation.reason,cancel.reason);
+    assert.equal((await request(operatorToken,"/api/propose-award","POST",thirdTerms)).status,400);
+    assert.equal((await request(operatorToken,"/api/decision","POST",thirdTerms)).status,200);
+    const policyView=await(await request(contributorToken,"/api/view")).json();
+    assert.equal(policyView.data.points,12);assert.equal(policyView.policy.mode,"operator_only");assert.equal(policyView.policy.history.length,2);
+    console.log("Installed package HTTP policy transitions PASS (lead scope, mandatory vote, fallback, audited cancellation, direct recovery).");
   }finally{await close();}
 }else{
-  console.log(`Reference application: ${origin}\nContributor token: ${contributorToken}\nVoter token (Synthetic Bob): ${voterToken}\nOperator token: ${operatorToken}\nSynthetic project: ${projectId}\nPress Ctrl+C to stop.`);
+  console.log(`Reference application: ${origin}\nContributor token: ${contributorToken}\nVoter token (Synthetic Bob): ${voterToken}\nOperator token: ${operatorToken}\nProject lead token: ${leadToken}\nSynthetic project: ${projectId}\nPress Ctrl+C to stop.`);
   process.once("SIGINT",()=>{void close();});process.once("SIGTERM",()=>{void close();});
 }

@@ -1,6 +1,6 @@
 # OpenPayables — self-hosted technical preview (TEST only)
 
-**This version:** [v0.2.0-alpha.5](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5). This is a locally installable technical preview, not a published npm package, hosted SaaS, bank-settled payment product or LIVE-enabled release. Do not configure LIVE write credentials or enable execution.
+**Current public release:** [v0.2.0-alpha.5](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5). This is a locally installable technical preview, not a published npm package, hosted SaaS, bank-settled payment product or LIVE-enabled release. Do not configure LIVE write credentials or enable execution. The alpha.6 development candidate adds migration 018 and project policy/cancellation support; it is not yet published. The current public download remains alpha.5 until explicit release authorization.
 
 **Acceptance (Windows PowerShell 5.1, December 8, 2026):** accepted application source `46957af36eca75f3a9eb23afd1cb33cd14d10a27`; 212 tests across 32 files, ESLint, TypeScript/Vercel builds, 17 migrations, independent installed-package contribution and governance HTTP workflows and browser usability acceptance. The tally-only correction passed targeted component tests, lint, build and visual acceptance. Legacy installed CLI/read-only smoke passed with synthetic 8:3 votes and 2,000-cent basis yielding 1,455/545 cents. No LIVE operations or hosted provisioning were performed. Release assets must be verified against their published checksum.
 

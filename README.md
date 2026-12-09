@@ -2,7 +2,9 @@
 
 Free, open-source, self-hosted software for contribution tracking, contributor governance, and deterministic compensation allocation.
 
-**This version: [v0.2.0-alpha.5](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5)**. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
+**Current public release: [v0.2.0-alpha.5](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5)**. This development checkout is the alpha.6 candidate; publication is pending acceptance. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
+
+Alpha.6 adds project-lead-controlled operator-only, flexible and collective-required approval policies, immutable transition history and explicit cancellation/recovery of unresolved collective votes. See [embeddable governance](docs/EMBEDDABLE_GOVERNANCE.md). Existing projects retain flexible approval by default.
 
 OpenPayables is software, not a centralized payment intermediary. Each independent operator controls its own database, Stripe account, funds, contributor relationships, and financial obligations. Adopting projects can monetize their own products independently of OpenPayables.
 
