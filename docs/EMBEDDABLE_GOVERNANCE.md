@@ -1,4 +1,4 @@
-# Embeddable governance (alpha.6 candidate)
+# Embeddable governance (alpha.6)
 
 Apply migrations 017 and 018 using the existing migrator. Existing advisory proposals, operator-managed contribution approvals, GitHub recognition and the credit ledger remain available subject to the selected project policy. No financial operations or LIVE activation are part of this release.
 

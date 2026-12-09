@@ -2,7 +2,7 @@
 
 Free, open-source, self-hosted software for contribution tracking, contributor governance, and deterministic compensation allocation.
 
-**Current public release: [v0.2.0-alpha.5](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5)**. This development checkout is the alpha.6 candidate; publication is pending acceptance. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
+**Current public release: [v0.2.0-alpha.6](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.6)**. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
 
 Alpha.6 adds project-lead-controlled operator-only, flexible and collective-required approval policies, immutable transition history and explicit cancellation/recovery of unresolved collective votes. See [embeddable governance](docs/EMBEDDABLE_GOVERNANCE.md). Existing projects retain flexible approval by default.
 
@@ -26,13 +26,13 @@ Alpha.5 adds contributor evidence submission, operator approval/decline, a contr
 
 Requires Node.js 24+, npm, and a dedicated operator-owned PostgreSQL 16+ database (validated on PostgreSQL 17). Use a trusted terminal; the operator ID is a recorded label, not an authentication mechanism.
 
-1. Download `openpayables-0.2.0-alpha.5.tgz` and `SHA256SUMS.txt` from the [GitHub release](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.5).
-2. Verify the archive's SHA-256 against `SHA256SUMS.txt` (PowerShell: `Get-FileHash -Algorithm SHA256 .\openpayables-0.2.0-alpha.5.tgz`).
+1. Download `openpayables-0.2.0-alpha.6.tgz` and `SHA256SUMS.txt` from the [GitHub release](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.6).
+2. Verify the archive's SHA-256 against `SHA256SUMS.txt` (PowerShell: `Get-FileHash -Algorithm SHA256 .\openpayables-0.2.0-alpha.6.tgz`).
 3. In a separate operator installation directory, install and configure the package:
 
 ```powershell
 npm init -y
-npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.5.tgz"
+npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.6.tgz"
 # Supply your own dedicated database URL privately in the session.
 $env:OPENPAYABLES_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/DEDICATED_OPENPAYABLES_DATABASE'
 $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
@@ -42,7 +42,7 @@ $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
 
 Never point the migrator at another application's database. Do not put secrets in source control or chats. The package is deliberately `private: true` to prevent accidental npm registry publication; installation from the GitHub tarball is supported.
 
-See [the installation and operator guide](docs/TECHNICAL_PREVIEW_RELEASE.md) for details.
+For upgrades, coordinate all writers on alpha.6 before using cancellation, apply migration 018 in the dedicated database, and provision the optional policy grants where needed. See [the installation and operator guide](docs/TECHNICAL_PREVIEW_RELEASE.md) for details.
 
 ## Try the contribution workflow
 
@@ -83,7 +83,7 @@ Remove-Item Env:OPENPAYABLES_TEST_ADMIN_DATABASE_URL
 .\scripts\technical-preview-smoke.ps1
 ```
 
-Accepted alpha.5 application source `46957af36eca75f3a9eb23afd1cb33cd14d10a27`: 212 tests across 32 files, ESLint, TypeScript/Vercel compilation, 17 migrations and independent installed-package HTTP and legacy CLI acceptance. Following the tally-only presentation correction, the targeted component tests, lint, build and visual check passed. The prior alpha.4 hosted TEST milestone accepted genuine signed Stripe events and duplicate reconciliation. No LIVE financial acceptance or independent bank receipt is claimed.
+Accepted alpha.6 application source `5f7fcc3020bbc0a60959e3c1ad417700b7eaf035`: 220 tests across 32 files, ESLint, TypeScript/Vercel compilation, 18 local TEST migrations, independent installed-package contribution, governance and policy transition HTTP acceptance, legacy CLI/read-only smoke, and focused browser acceptance. The prior alpha.4 hosted TEST milestone accepted genuine signed Stripe events and duplicate reconciliation. No LIVE financial acceptance or independent bank receipt is claimed.
 
 ## Project status
 

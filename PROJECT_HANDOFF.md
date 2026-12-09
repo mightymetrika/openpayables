@@ -1,3 +1,11 @@
+# 2026-12-09 — Alpha.6 release preparation authorized
+
+Accepted application checkpoint `5f7fcc3020bbc0a60959e3c1ad417700b7eaf035` is synchronized on local/remote development; main remains `78f91fe486d1ced89ba0e944a405f9c5f47b3080`. All 23 accepted implementation files were verified before commit. The user explicitly authorized public GitHub prerelease `v0.2.0-alpha.6` with the established tarball/checksum distribution model. The release candidate ZIP checksum and embedded Git archive commit were independently verified. This preparation changes documentation only; the release tag will point to its successor commit. Publication is not claimed until the workstation verifies the release metadata, tag, assets and synchronized branches. Preserve alpha.5 tag `2806077c52fe9313ffaaa10605e1b8333c8c5cbe`, private:true, LIVE execution lock and hosted infrastructure. No npm registry publication, hosted migrations, direct deployments or financial operations authorized.
+
+After publication, record the actual release commit and tarball SHA-256 in the repository handoff without moving the tag or replacing assets. BlindStats adoption of alpha.6 is deferred until initial data collection and user profiles are implemented, in its owning chat. Further OpenPayables development should be adoption-driven.
+
+---
+
 # 2026-12-09 — Alpha.6 Implementation 01 accepted: project governance policies and transitions
 
 **Baseline:** user verified clean local/remote main and development at `78f91fe486d1ced89ba0e944a405f9c5f47b3080`; published alpha.5 tag remains `2806077c52fe9313ffaaa10605e1b8333c8c5cbe`. GitHub API, actual Git fetch and account mightymetrika verified from the workstation. The user approved this implementation. Project leads retain complete discretion over policy transitions without mandatory community votes, thresholds or waiting periods; the community may participate or fork. BlindStats adoption is deferred until initial data collection and user profiles are implemented, in the owning chat.
