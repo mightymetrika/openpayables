@@ -1,3 +1,14 @@
+# 2026-12-10 - Alpha.7 PUBLIC RELEASE VERIFIED; feature milestone CLOSED
+
+- Public GitHub prerelease: https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.7
+- Release source and immutable tag v0.2.0-alpha.7: 98e5770a93023945a79f74410a58706ba4c50a7b (verified remote tag).
+- Published tarball openpayables-0.2.0-alpha.7.tgz SHA-256: 84d73cba390d9d2847fcdb55951309c15f356e19ba8d6cfe305e84aecefd008c. Both assets downloaded and verified; no npm publication. private:true retained.
+- Acceptance: 264/264 tests across 35 files, 20/20 local TEST migrations, lint/build, installed-package HTTP workflows, consolidated browser acceptance, standalone CLI/read-only smoke. No additional feature or UI changes after acceptance.
+- No direct hosted migration, permission provisioning, deployment command or financial operation performed. LIVE execution lock retained. Git pushes can trigger independently configured automatic deployment integrations; local acceptance does not verify hosted state.
+- This is a documentation-only closeout. Keep the published tag and assets immutable. BlindStats adoption is separate, in its owning chat; use the verified alpha.7 tarball when its prerequisites are ready. Further development is adoption-driven.
+
+---
+
 # 2026-12-10 — Alpha.7 feature acceptance COMPLETE; public release preparation
 
 Accepted exact reconstructed Implementation 01 and 02 working tree from alpha.6 closeout `f1d94bfe325bd474ea0accb2c58ff259fd53e5cc`. Local Windows PowerShell 5.1 results reported by user: 264/264 tests across 35 files, ESLint, TypeScript/Vercel builds, 20/20 dedicated local TEST migrations, installed-package contribution, governance, table scoring, formula scoring and policy transition HTTP acceptance. Consolidated browser acceptance passed: Synthetic Alice received 18 points, historical Formula revision 2 and effort = 6 displayed after policy change. Final standalone installed CLI/read-only smoke passed with 8:3 votes and 2,000-cent basis yielding 1,455/545 cents; git diff --check passed. No further feature development or browser rerun required.
