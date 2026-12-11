@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { pointsForSize, type AwardSize } from "../../core/credits.js";
+import type { ScoringInputs } from "../../core/formula.js";
 import { tallyVotes, type VoteChoice, type VoteTally } from "../../core/voting.js";
 
 export interface AwardInput {
@@ -13,6 +14,8 @@ export interface AwardInput {
   role: string;
   reason: string;
   approvedBy: string;
+  expectedScoringRevision?: number;
+  scoringInputs?: ScoringInputs;
 }
 
 function requireText(value: string, label: string): string {
@@ -22,18 +25,23 @@ function requireText(value: string, label: string): string {
 
 /** Internal shared insertion: callers own transaction and authorization. */
 export async function insertCreditAward(db: Pool | PoolClient, input: AwardInput) {
+  pointsForSize(input.size); // Validate size; PostgreSQL calculates authoritative points.
+  if (input.expectedScoringRevision !== undefined && (!Number.isInteger(input.expectedScoringRevision) || input.expectedScoringRevision < 0 || input.expectedScoringRevision > 2147483647)) throw new Error("Invalid scoring revision");
   const id = randomUUID();
+  const hasRevision = input.expectedScoringRevision !== undefined;
+  const hasInputs = input.scoringInputs !== undefined;
+  if(hasInputs&&!hasRevision)throw new Error("Explicit scoring revision required for formula");
   const result = await db.query(
     `INSERT INTO openpayables.credit_events
      (id,project_id,contributor_id,category_code,event_type,size,points_delta,
-      source,source_id,role,reason,approved_by)
-     VALUES($1,$2,$3,$4,'award',$5,$6,$7,$8,$9,$10,$11)
+      source,source_id,role,reason,approved_by${hasRevision ? ",scoring_revision" : ""}${hasInputs ? ",scoring_inputs" : ""})
+     VALUES($1,$2,$3,$4,'award',$5,NULL,$6,$7,$8,$9,$10${hasRevision ? ",$11" : ""}${hasInputs ? ",$12" : ""})
      RETURNING id,project_id,contributor_id,category_code,points_delta,source,source_id,role,approved_at`,
     [id, requireText(input.projectId, "project ID"),
       requireText(input.contributorId, "contributor ID"), requireText(input.category, "category"),
-      input.size, pointsForSize(input.size), requireText(input.source, "source"),
+      input.size, requireText(input.source, "source"),
       requireText(input.sourceId, "source ID"), requireText(input.role, "role"),
-      requireText(input.reason, "approval reason"), requireText(input.approvedBy, "operator")],
+      requireText(input.reason, "approval reason"), requireText(input.approvedBy, "operator"), ...(hasRevision ? [input.expectedScoringRevision] : []), ...(hasInputs ? [JSON.stringify(input.scoringInputs)] : [])],
   );
   return result.rows[0];
 }
@@ -184,7 +192,7 @@ export class OpenPayablesStore {
   async creditHistory(projectId: string) {
     const result = await this.pool.query(
       `SELECT id,contributor_id,category_code,event_type,size,points_delta,
-              source,source_id,role,reason,approved_by,reversal_of,approved_at
+              source,source_id,role,reason,approved_by,reversal_of,approved_at,scoring_revision,scoring_inputs
        FROM openpayables.credit_events WHERE project_id=$1
        ORDER BY approved_at,id`,
       [requireText(projectId, "project ID")],

@@ -5,6 +5,8 @@ import { migrate } from "../src/storage/postgres/migrate.js";
 import { OpenPayablesStore } from "../src/storage/postgres/repository.js";
 import { OpenPayablesFinance } from "../src/storage/postgres/finance.js";
 import { OpenPayablesGitHub } from "../src/storage/postgres/github.js";
+import { FORMULA_ENGINE } from "../src/core/formula.js";
+import { defaultScoringConfig } from "../src/core/scoring.js";
 import { OpenPayablesGovernance } from "../src/integration/governance.js";
 import type { GitHubCandidate, GitHubRepository } from "../src/github/discovery.js";
 
@@ -141,4 +143,31 @@ suite("C8 candidate identity and approval to TEST dollar allocation (DEDICATED t
       expect(await github.approveCandidate(project,repo.id,next.candidateKey,"small","Accepted","operator")).toMatchObject({approvedNow:true,points:1});
     } finally {await gov.close();}
   });
+  it("uses project scoring for new GitHub awards and returns stored points on retry", async () => {
+    const gov=new OpenPayablesGovernance(url!);
+    const lead={role:"lead" as const,projectId:project,leadId:"project-lead"};
+    try {
+      await gov.changeScoringPolicy(lead,{mode:"table",defaultPoints:{small:2,medium:6,large:20},categoryPoints:{development:{small:4,medium:24,large:32}},expectedRevision:0,reason:"Custom table"});
+      const next=createCandidate("pr_author",10,990);
+      await github.importCandidates(project,repo,[next]);
+      expect(await github.approveCandidate(project,repo.id,next.candidateKey,"medium","Custom scoring","operator")).toMatchObject({approvedNow:true,points:24});
+      expect(await github.approveCandidate(project,repo.id,author.candidateKey,"large","Accepted feature","operator")).toMatchObject({approvedNow:false,points:8});
+      expect(await github.approveCandidate(project,repo.id,next.candidateKey,"medium","Custom scoring","operator")).toMatchObject({approvedNow:false,points:24});
+    } finally {await gov.close();}
+  });
+  it("requires explicit formula inputs and returns the frozen GitHub award on retry",async()=>{
+    const gov=new OpenPayablesGovernance(url!);
+    const lead={role:"lead" as const,projectId:project,leadId:"project-lead"};
+    try{
+      await gov.changeScoringPolicy(lead,{...defaultScoringConfig(),mode:"formula",formula:{engine:FORMULA_ENGINE,expression:"size_points * effort",inputs:[{name:"effort",min:1,max:10}]},expectedRevision:1,reason:"Formula"});
+      const next=createCandidate("pr_author",10,991);await github.importCandidates(project,repo,[next]);
+      await expect(github.approveCandidate(project,repo.id,next.candidateKey,"medium","Formula award","operator")).rejects.toThrow(/Formula inputs required/);
+      const a=await github.approveCandidate(project,repo.id,next.candidateKey,"medium","Formula award","operator",2,{effort:8});expect(a).toMatchObject({points:24,approvedNow:true});
+      await gov.changeScoringPolicy(lead,{...defaultScoringConfig(),expectedRevision:2,reason:"Restore"});
+      expect(await github.approveCandidate(project,repo.id,next.candidateKey,"medium","Formula award","operator",2,{effort:8})).toMatchObject({points:24,approvedNow:false,awardId:a.awardId});
+      await expect(github.approveCandidate(project,repo.id,next.candidateKey,"medium","Formula award","operator",2,{effort:7})).rejects.toThrow(/immutable terms/);
+      expect((await store.creditHistory(project)).find(e=>e.id===a.awardId)).toMatchObject({scoring_revision:2,scoring_inputs:{effort:8}});
+    }finally{await gov.close();}
+  });
+
 });

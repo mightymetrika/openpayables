@@ -1,0 +1,100 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Pool } from "pg";
+import { migrate } from "../src/storage/postgres/migrate.js";
+import { OpenPayablesStore } from "../src/storage/postgres/repository.js";
+import { OpenPayablesContributions, type OperatorScope, type ContributorScope } from "../src/integration/contributions.js";
+import { OpenPayablesGovernance, type ProjectLeadScope } from "../src/integration/governance.js";
+import { FORMULA_ENGINE } from "../src/core/formula.js";
+import { defaultScoringConfig } from "../src/core/scoring.js";
+const url=process.env.OPENPAYABLES_TEST_DATABASE_URL;
+const suite=url?describe:describe.skip;
+suite("versioned scoring (dedicated local TEST database)",()=>{
+  if(!url){it.skip("requires OPENPAYABLES_TEST_DATABASE_URL",()=>{});return;}
+  const pool=new Pool({connectionString:url}),store=new OpenPayablesStore(pool),gov=new OpenPayablesGovernance(url),api=new OpenPayablesContributions(url);
+  beforeAll(async()=>{const u=new URL(url);if(!["postgres:","postgresql:"].includes(u.protocol)||!["127.0.0.1","localhost","[::1]"].includes(u.hostname)||u.pathname!=="/openpayables_test"||u.search||u.hash||url===process.env.OPENPAYABLES_DATABASE_URL)throw new Error("Dedicated local TEST database required");await migrate(pool);});
+  afterAll(async()=>{await Promise.all([pool.end(),gov.close(),api.close()]);});
+  async function fixture(){const p=`scoring-${randomUUID()}`,op:OperatorScope={role:"operator",projectId:p,operatorId:"test-operator"},lead:ProjectLeadScope={role:"lead",projectId:p,leadId:"test-lead"};
+    await store.createProject(p,"Synthetic scoring",op.operatorId);
+    const recipient:ContributorScope={role:"contributor",projectId:p,contributorId:`${p}-recipient`},voter:ContributorScope={role:"contributor",projectId:p,contributorId:`${p}-voter`};
+    for(const scope of [recipient,voter]){await store.createContributor(scope.contributorId,scope.contributorId);await store.joinProject(p,scope.contributorId);}
+    await store.award({projectId:p,contributorId:voter.contributorId,category:"development",size:"large",source:"fixture",sourceId:"seed",role:"contributor",reason:"Seed voting weight",approvedBy:op.operatorId});
+    return {p,op,lead,recipient,voter,submit:(ref:string)=>api.submitContribution(recipient,{category:"development",description:"Synthetic work",evidenceRef:ref})};
+  }
+  const config={mode:"table" as const,defaultPoints:{small:2,medium:5,large:10},categoryPoints:{development:{small:4,medium:24,large:32}}};
+  it("keeps default and table revisions separate from governance, freezes vote points, and preserves history",async()=>{
+    const f=await fixture();
+    expect(await gov.getScoringPolicy(f.op)).toEqual({...defaultScoringConfig(),revision:0,history:[]});
+    const old=await f.submit("old"),vote=await gov.openAwardProposal(f.op,old.id,"medium","Original terms",0);
+    expect(vote.collective?.proposedPoints).toBe(3);
+    const policy=await gov.changeScoringPolicy(f.lead,{...config,expectedRevision:0,reason:"Custom scoring"});
+    expect(policy.revision).toBe(1);expect((await gov.getApprovalPolicy(f.op)).revision).toBe(0);
+    expect((await gov.listProposals(f.voter))[0]?.collective?.proposedPoints).toBe(3);
+    await gov.castVote(f.voter,vote.id,"yes");await gov.finalizeProposal(f.op,vote.id);
+    expect((await api.listOwnSubmissions(f.recipient)).find(s=>s.id===old.id)?.decision?.awardedPoints).toBe(3);
+    const next=await f.submit("next");
+    await expect(api.approveSubmission(f.op,next.id,"medium","Stale",0)).rejects.toThrow(/Scoring policy changed/);
+    const decision=await api.approveSubmission(f.op,next.id,"medium","New terms",1);
+    expect(decision.decision?.awardedPoints).toBe(24);
+    const events=await store.creditHistory(f.p);
+    expect(events.find(e=>e.source_id==="old")).toMatchObject({points_delta:3,scoring_revision:0});
+    expect(events.find(e=>e.source_id==="next")).toMatchObject({points_delta:24,scoring_revision:1});
+    expect(await gov.changeScoringPolicy(f.lead,{...defaultScoringConfig(),expectedRevision:1,reason:"Restore rubric"})).toMatchObject({mode:"default",revision:2});
+    expect((await api.listOwnSubmissions(f.recipient)).find(s=>s.id===next.id)?.decision?.awardedPoints).toBe(24);
+    const again=await f.submit("again");expect((await api.approveSubmission(f.op,again.id,"medium","Default",2)).decision?.awardedPoints).toBe(3);
+  });
+  it("guards activation, revision races, category ownership, and direct SQL point forgery",async()=>{
+    const f=await fixture(),other=await fixture();
+    await expect(gov.changeScoringPolicy(f.op as unknown as ProjectLeadScope,{...config,expectedRevision:0,reason:"Denied"})).rejects.toThrow(/lead authorization/);
+    await expect(gov.changeScoringPolicy(f.lead,{...config,categoryPoints:{nonexistent:config.defaultPoints},expectedRevision:0,reason:"Invalid category"})).rejects.toThrow(/Invalid scoring category/);
+    const changes=await Promise.allSettled([gov.changeScoringPolicy(f.lead,{...config,expectedRevision:0,reason:"First"}),gov.changeScoringPolicy(f.lead,{...config,expectedRevision:0,reason:"Second"})]);
+    expect(changes.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+    expect((await gov.getScoringPolicy(other.op)).revision).toBe(0);
+    await expect(pool.query("UPDATE openpayables.project_scoring_policies SET reason='rewrite' WHERE project_id=$1",[f.p])).rejects.toThrow(/immutable/);
+    await expect(pool.query(`INSERT INTO openpayables.credit_events(id,project_id,contributor_id,category_code,event_type,size,points_delta,source,source_id,role,reason,approved_by) VALUES($1,$2,$3,'development','award','medium',999,'fixture','forgery','contributor','Forged','operator')`,[randomUUID(),f.p,f.recipient.contributorId])).rejects.toThrow(/does not match scoring/);
+    const award=await store.award({projectId:f.p,contributorId:f.recipient.contributorId,category:"testing",size:"medium",source:"fixture",sourceId:"fallback",role:"contributor",reason:"Fallback",approvedBy:f.op.operatorId});expect(award.points_delta).toBe(5);
+    expect((await store.reverseAward(String(award.id),"Correction",f.op.operatorId)).points_delta).toBe(-5);
+  });
+  it("validates the entire CEL domain, resolves direct and manual awards, and freezes formula inputs in votes",async()=>{
+    const f=await fixture();
+    const formula={...defaultScoringConfig(),mode:"formula" as const,formula:{engine:FORMULA_ENGINE,expression:"size_points * effort",inputs:[{name:"effort",min:1,max:10}]}};
+    await expect(gov.changeScoringPolicy(f.lead,{...formula,formula:{...formula.formula,expression:"size_points / (effort - 2)"},expectedRevision:0,reason:"Invalid domain"})).rejects.toThrow();
+    expect((await gov.getScoringPolicy(f.op)).revision).toBe(0);
+    await expect(gov.changeScoringPolicy(f.op as unknown as ProjectLeadScope,{...formula,expectedRevision:0,reason:"Denied"})).rejects.toThrow(/lead authorization/);
+    expect(await gov.changeScoringPolicy(f.lead,{...formula,expectedRevision:0,reason:"Formula"})).toMatchObject({mode:"formula",revision:1,formula:formula.formula});
+    const direct=await f.submit("formula-direct");
+    await expect(api.approveSubmission(f.op,direct.id,"medium","Missing",1)).rejects.toThrow(/Formula inputs required/);
+    await expect(api.approveSubmission(f.op,direct.id,"medium","Range",1,{effort:11})).rejects.toThrow(/Invalid formula input/);
+    await expect(api.approveSubmission(f.op,direct.id,"medium","Stale",0,{effort:8})).rejects.toThrow(/Scoring policy changed/);
+    await expect(api.approveSubmission(f.op,direct.id,"medium","No revision",undefined,{effort:8})).rejects.toThrow(/revision required/);
+    const result=await api.approveSubmission(f.op,direct.id,"medium","Formula decision",1,{effort:8});
+    expect(result.decision).toMatchObject({awardedPoints:24,scoringRevision:1,scoringInputs:{effort:8}});
+    await expect(api.approveSubmission(f.op,direct.id,"medium","Formula decision",1,{effort:7})).rejects.toThrow(/immutable terms/);
+    expect((await api.approveSubmission(f.op,direct.id,"medium","Formula decision",1,{effort:8})).decision?.creditEventId).toBe(result.decision?.creditEventId);
+    await expect(pool.query(`INSERT INTO openpayables.credit_events(id,project_id,contributor_id,category_code,event_type,size,points_delta,source,source_id,role,reason,approved_by,scoring_revision,scoring_inputs) VALUES($1,$2,$3,'development','award','medium',999,'fixture','forgery','contributor','Forged','operator',1,'{"effort":8}'::jsonb)`,[randomUUID(),f.p,f.recipient.contributorId])).rejects.toThrow(/does not match scoring/);
+    const manual=await store.award({projectId:f.p,contributorId:f.recipient.contributorId,category:"testing",size:"small",source:"fixture",sourceId:"formula-manual",role:"contributor",reason:"Manual formula",approvedBy:f.op.operatorId,expectedScoringRevision:1,scoringInputs:{effort:4}});
+    expect(manual.points_delta).toBe(4);
+    const pending=await f.submit("formula-vote"),vote=await gov.openAwardProposal(f.op,pending.id,"medium","Formula vote",1,{effort:6});
+    expect(vote.collective).toMatchObject({proposedPoints:18,scoringRevision:1,scoringInputs:{effort:6}});
+    await expect(gov.openAwardProposal(f.op,pending.id,"medium","Formula vote",1,{effort:7})).rejects.toThrow(/different terms/);
+    await gov.changeScoringPolicy(f.lead,{...defaultScoringConfig(),expectedRevision:1,reason:"Default again"});
+    await gov.castVote(f.voter,vote.id,"yes");await gov.finalizeProposal(f.op,vote.id);
+    const events=await store.creditHistory(f.p);
+    expect(events.find(e=>e.source_id==="formula-vote")).toMatchObject({points_delta:18,scoring_revision:1,scoring_inputs:{effort:6}});
+    expect(events.find(e=>e.source_id==="formula-direct")).toMatchObject({points_delta:24,scoring_revision:1,scoring_inputs:{effort:8}});
+    expect((await gov.getScoringPolicy(f.op)).history[1]?.formula).toEqual(formula.formula);
+    const fresh=await f.submit("formula-restored");expect((await api.approveSubmission(f.op,fresh.id,"medium","Default",2)).decision?.awardedPoints).toBe(3);
+  });
+  it("supports zero extra inputs, rejects incomplete lookup and freezes cancelled bindings",async()=>{
+    const f=await fixture();
+    const formula={...defaultScoringConfig(),mode:"formula" as const,formula:{engine:FORMULA_ENGINE,expression:"double(size_points) * 1.5",inputs:[]}};
+    await expect(pool.query(`INSERT INTO openpayables.project_scoring_policies(project_id,revision,mode,default_points,category_points,changed_by,reason,formula,formula_lookup) VALUES($1,1,'formula','{"small":1,"medium":3,"large":8}','{}','lead','Incomplete',$2,'{}')`,[f.p,JSON.stringify(formula.formula)])).rejects.toThrow(/Incomplete compiled formula lookup/);
+    await gov.changeScoringPolicy(f.lead,{...formula,expectedRevision:0,reason:"Formula"});
+    const s=await f.submit("cancel-formula"),vote=await gov.openAwardProposal(f.op,s.id,"medium","Formula",1,{});
+    expect(vote.collective).toMatchObject({proposedPoints:5,scoringInputs:{}});
+    await gov.cancelAwardProposal(f.lead,vote.id,"Cancelled");
+    expect((await gov.listProposals(f.op)).find(v=>v.id===vote.id)?.collective).toMatchObject({proposedPoints:5,scoringInputs:{}});
+    const result=await api.approveSubmission(f.op,s.id,"medium","Formula direct",1,{});expect(result.decision?.awardedPoints).toBe(5);
+  });
+
+});

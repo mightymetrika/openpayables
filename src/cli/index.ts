@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createPool } from "../storage/postgres/connection.js";
 import { OpenPayablesStore } from "../storage/postgres/repository.js";
+import type { ScoringInputs } from "../core/formula.js";
 import type { AwardSize } from "../core/credits.js";
 import type { VoteChoice } from "../core/voting.js";
 import { OpenPayablesFinance } from "../storage/postgres/finance.js";
@@ -27,12 +28,12 @@ const HELP = `OpenPayables technical preview — operator-owned Stripe TEST only
   github identity show <project-id> <contributor-id>    (read-only C8 link and C10 verification)
   github identity whoami                            (GitHub App Device Flow; no DB write)
   github identity verify <project-id> <contributor-id>  (GitHub App Device Flow; user controls linked account)
-  github approve <project-id> <github-repo-id> <candidate-key> <small|medium|large> <reason>
+  github approve <project-id> <github-repo-id> <candidate-key> <small|medium|large> <reason> [scoring-revision inputs-json]
   project create <project-id> <name>
   contributor create <contributor-id> <display-name>
   project join <project-id> <contributor-id>
   category add <project-id> <category-code> <description>
-  credit award <project-id> <contributor-id> <category> <small|medium|large> <source> <source-id> <role> <approval-reason>
+  credit award <project-id> <contributor-id> <category> <small|medium|large> <source> <source-id> <role> <approval-reason> [scoring-revision inputs-json]
   credit reverse <award-uuid> <reason>
   credit balances <project-id>
   credit history <project-id>
@@ -200,9 +201,9 @@ async function main() {
         result = await review.pending(args[1]!, args[2] === undefined ? 0 : Number(args[2]));
         break;
       case "github approve":
-        required(args, 5);
+        if(args.length!==5&&args.length!==7)throw new Error(HELP);
         result = await github.approveCandidate(args[0]!, Number(args[1]), args[2]!,
-          args[3]! as AwardSize, args[4]!, operator());
+          args[3]! as AwardSize, args[4]!, operator(),args.length===7?Number(args[5]):undefined,args.length===7?JSON.parse(args[6]!) as ScoringInputs:undefined);
         break;
       case "github candidates":
         if (args.length !== 1 && args.length !== 2) throw new Error(HELP);
@@ -216,10 +217,10 @@ async function main() {
       case "category add":
         required(args, 3); result = await store.addCategory(args[0]!, args[1]!, args[2]!, operator()); break;
       case "credit award":
-        required(args, 8);
+        if(args.length!==8&&args.length!==10)throw new Error(HELP);
         result = await store.award({ projectId: args[0]!, contributorId: args[1]!,
           category: args[2]!, size: args[3]! as AwardSize, source: args[4]!,
-          sourceId: args[5]!, role: args[6]!, reason: args[7]!, approvedBy: operator() });
+          sourceId: args[5]!, role: args[6]!, reason: args[7]!, approvedBy: operator(),expectedScoringRevision:args.length===10?Number(args[8]):undefined,scoringInputs:args.length===10?JSON.parse(args[9]!) as ScoringInputs:undefined });
         break;
       case "credit reverse":
         required(args, 2); result = await store.reverseAward(args[0]!, args[1]!, operator()); break;

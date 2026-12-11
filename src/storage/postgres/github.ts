@@ -1,7 +1,8 @@
 /** Project-scoped GitHub evidence. Persisted candidates are immutable and do not award credits. */
-import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { AwardSize } from "../../core/credits.js";
+import { sameScoringInputs, type ScoringInputs } from "../../core/formula.js";
+import { insertCreditAward } from "./repository.js";
 import { githubAwardMetadata, positiveGitHubId } from "../../github/approval.js";
 import type { GitHubCandidate, GitHubRepository } from "../../github/discovery.js";
 
@@ -342,7 +343,7 @@ export class OpenPayablesGitHub {
 
   /** Approve one immutable candidate and its credit event in the SAME PostgreSQL transaction. */
   async approveCandidate(project: string, repoId: number, key: string, size: AwardSize,
-    reason: string, operator: string) {
+    reason: string, operator: string, expectedScoringRevision?: number, scoringInputs?: ScoringInputs) {
     const projectId = required(project, "project ID");
     const githubRepoId = positiveGitHubId(repoId, "GitHub repository ID");
     const candidateKey = required(key, "candidate key");
@@ -371,30 +372,24 @@ export class OpenPayablesGitHub {
       if (identity.rowCount !== 1) throw new Error("GitHub identity is not linked to a project contributor");
       const contributorId = String(identity.rows[0].contributor_id);
       const existing = await db.query(
-        `SELECT contributor_id,award_size,approval_reason,approved_by,credit_event_id
-         FROM openpayables.github_candidate_approvals
-         WHERE project_id=$1 AND github_repo_id=$2 AND candidate_key=$3`,
+        `SELECT a.contributor_id,a.award_size,a.approval_reason,a.approved_by,a.credit_event_id,e.points_delta,e.scoring_revision,e.scoring_inputs
+         FROM openpayables.github_candidate_approvals a JOIN openpayables.credit_events e ON e.id=a.credit_event_id
+         WHERE a.project_id=$1 AND a.github_repo_id=$2 AND a.candidate_key=$3`,
         [projectId, githubRepoId, candidateKey],
       );
       if (existing.rowCount === 1) {
         const prior = existing.rows[0];
-        if (prior.contributor_id !== contributorId || prior.award_size !== size || prior.approval_reason !== why) {
+        if (prior.contributor_id !== contributorId || prior.award_size !== size || prior.approval_reason !== why || (expectedScoringRevision!==undefined&&expectedScoringRevision!==Number(prior.scoring_revision??0)) || !sameScoringInputs(prior.scoring_inputs,scoringInputs)) {
           throw new Error("Candidate already approved with different immutable terms");
         }
         return { projectId, githubRepoId, candidateKey, contributorId,
-          awardId: String(prior.credit_event_id), points: meta.points, category: meta.category,
+          awardId: String(prior.credit_event_id), points: Number(prior.points_delta), category: meta.category,
           approvedBy: String(prior.approved_by), approvedNow: false,
           paymentObligationsCreated: 0 };
       }
-      const awardId = randomUUID();
-      await db.query(
-        `INSERT INTO openpayables.credit_events
-         (id,project_id,contributor_id,category_code,event_type,size,points_delta,
-          source,source_id,role,reason,approved_by)
-         VALUES($1,$2,$3,$4,'award',$5,$6,$7,$8,$9,$10,$11)`,
-        [awardId, projectId, contributorId, meta.category, size, meta.points, meta.source,
-          meta.sourceId, meta.role, why, actor],
-      );
+      const award = await insertCreditAward(db, {projectId, contributorId, category:meta.category, size,
+        source:meta.source, sourceId:meta.sourceId, role:meta.role, reason:why, approvedBy:actor, expectedScoringRevision, scoringInputs});
+      const awardId = String(award.id);
       await db.query(
         `INSERT INTO openpayables.github_candidate_approvals
          (project_id,github_repo_id,candidate_key,contributor_id,award_size,approval_reason,approved_by,credit_event_id)
@@ -402,7 +397,7 @@ export class OpenPayablesGitHub {
         [projectId, githubRepoId, candidateKey, contributorId, size, why, actor, awardId],
       );
       return { projectId, githubRepoId, candidateKey, contributorId,
-        awardId, points: meta.points, category: meta.category,
+        awardId, points: Number(award.points_delta), category: meta.category,
         approvedBy: actor, approvedNow: true, paymentObligationsCreated: 0 };
     });
   }

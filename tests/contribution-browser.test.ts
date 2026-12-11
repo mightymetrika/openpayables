@@ -2,8 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
-import { AWARD_POINTS } from "../src/browser/index.js";
-import { ContributionSubmissionForm, ContributionReviewQueue, ContributorDashboard, GovernancePanel, ProjectGovernanceSettings } from "../src/react/index.js";
+import { AWARD_POINTS, FORMULA_ENGINE, defaultScoringConfig } from "../src/browser/index.js";
+import { ContributionSubmissionForm, ContributionReviewQueue, ContributorDashboard, GovernancePanel, ProjectGovernanceSettings, ProjectScoringSettings } from "../src/react/index.js";
 describe("browser-only contribution toolkit",()=>{
   it("exports the original rubric and browser-only bundles",async()=>{
     expect(AWARD_POINTS).toEqual({small:1,medium:3,large:8});
@@ -38,4 +38,24 @@ describe("browser-only contribution toolkit",()=>{
     const reader=renderToStaticMarkup(createElement(ProjectGovernanceSettings,{policy}));expect(reader).toContain("Fallback");expect(reader).not.toContain("Save approval policy");
     const lead=renderToStaticMarkup(createElement(ProjectGovernanceSettings,{policy,onChangePolicy:async()=>{}}));expect(lead).toContain("Save approval policy");expect(lead).toContain("Reason for change");
   });
+  it("shows table preview, actual award points, and lead-only activation",()=>{
+    const policy={mode:"table" as const,revision:1,defaultPoints:{small:2,medium:5,large:10},categoryPoints:{development:{small:4,medium:24,large:32}},history:[]};
+    const categories=[{code:"development",description:"Development"}];
+    const lead=renderToStaticMarkup(createElement(ProjectScoringSettings,{policy,categories,onChangePolicy:async()=>{}}));
+    expect(lead).toContain("Activate scoring policy");expect(lead).toContain("Preview");
+    const reader=renderToStaticMarkup(createElement(ProjectScoringSettings,{policy,categories}));expect(reader).not.toContain("Activate scoring policy");
+    const s={id:"s",projectId:"p",contributorId:"c",displayName:"Alice",category:"development",description:"Work",evidenceRef:"demo",submittedAt:"2026-12-09T00:00:00Z",decision:null};
+    const queue=renderToStaticMarkup(createElement(ContributionReviewQueue,{submissions:[s],scoringPolicy:policy,onDecision:async()=>{}}));expect(queue).toContain("medium — 24 points");
+    const approved={...s,decision:{outcome:"approved" as const,awardSize:"medium" as const,awardedPoints:24,reason:"Accepted",decidedBy:"operator",creditEventId:"e",decidedAt:s.submittedAt}};
+    const dashboard=renderToStaticMarkup(createElement(ContributorDashboard,{data:{displayName:"Alice",points:24,recentCredits:[],submissions:[approved]}}));expect(dashboard).toContain("24 points awarded");
+  });
+  it("renders formula settings and operator inputs without trusting a browser score",()=>{
+    const policy={...defaultScoringConfig(),mode:"formula" as const,revision:1,history:[],formula:{engine:FORMULA_ENGINE,expression:"size_points * effort",inputs:[{name:"effort",min:1,max:10}]}};
+    const categories=[{code:"development",description:"Development"}];
+    const lead=renderToStaticMarkup(createElement(ProjectScoringSettings,{policy,categories,onChangePolicy:async()=>{}}));expect(lead).toContain("CEL expression");expect(lead).toContain("Input definitions");
+    const reader=renderToStaticMarkup(createElement(ProjectScoringSettings,{policy,categories}));expect(reader).toContain("size_points * effort");expect(reader).not.toContain("Activate scoring policy");
+    const s={id:"s",projectId:"p",contributorId:"c",displayName:"Alice",category:"development",description:"Work",evidenceRef:"demo",submittedAt:"2026-12-09T00:00:00Z",decision:null};
+    const queue=renderToStaticMarkup(createElement(ContributionReviewQueue,{submissions:[s],scoringPolicy:policy,onDecision:async()=>{}}));expect(queue).toContain("Formula inputs");expect(queue).toContain("effort (1 to 10)");expect(queue).not.toContain("medium — 3 points");
+  });
+
 });

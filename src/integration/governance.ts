@@ -2,6 +2,8 @@
 import type { PoolClient } from "pg";
 import { createPool } from "../storage/postgres/connection.js";
 import { insertCreditAward, insertProposal } from "../storage/postgres/repository.js";
+import { defaultScoringConfig, validateScoringConfig, validateScoringRevision, type ProjectScoringPolicy, type ScoringPolicyInput, type ScoringPolicyChange } from "../core/scoring.js";
+import { compileFormulaLookup, sameScoringInputs, type ScoringInputs } from "../core/formula.js";
 import { tallyVotes, type VoteChoice } from "../core/voting.js";
 import type { AwardSize, GovernanceProposal, ApprovalPolicy, ApprovalPolicyChange, ProjectApprovalPolicy, ApprovalPolicyInput } from "../browser/index.js";
 import type { ContributionScope, ContributorScope, OperatorScope } from "./contributions.js";
@@ -19,7 +21,7 @@ function text(v: unknown, label: string, max = 1000): string {
 function uuid(v: unknown): string { const id = text(v, "ID"); if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
     throw new Error("Invalid ID"); return id.toLowerCase(); }
 function date(v: unknown): string { return new Date(v instanceof Date ? v.getTime() : String(v)).toISOString(); }
-const select = `SELECT p.*, a.submission_id,a.award_size,a.reason,a.deadline,s.evidence_ref,c.display_name AS recipient_name,d.outcome,d.credit_event_id, x.cancelled_by,x.reason AS cancellation_reason,x.cancelled_at
+const select = `SELECT p.*, a.submission_id,a.award_size,a.proposed_points,a.scoring_revision,a.scoring_inputs,a.reason,a.deadline,s.evidence_ref,c.display_name AS recipient_name,d.outcome,d.credit_event_id, x.cancelled_by,x.reason AS cancellation_reason,x.cancelled_at
  FROM openpayables.proposals p LEFT JOIN openpayables.collective_award_proposals a ON a.proposal_id=p.id
  LEFT JOIN openpayables.contribution_submissions s ON s.id=a.submission_id LEFT JOIN openpayables.contributors c ON c.id=s.contributor_id
  LEFT JOIN openpayables.contribution_submission_decisions d ON d.governance_proposal_id=p.id
@@ -74,6 +76,25 @@ export class OpenPayablesGovernance {
             return this.policy(db,p);
         });
     }
+    private async scoringPolicy(db: PoolClient, p: string): Promise<ProjectScoringPolicy> {
+        if (!(await db.query("SELECT 1 FROM openpayables.project_approval_policies WHERE project_id=$1",[p])).rowCount) throw new Error("Project not found");
+        const rows=(await db.query("SELECT mode,revision,default_points,category_points,formula,changed_by,reason,changed_at FROM openpayables.project_scoring_policies WHERE project_id=$1 ORDER BY revision DESC LIMIT 50",[p])).rows;
+        const history: ScoringPolicyChange[]=rows.map(r=>({...validateScoringConfig({mode:r.mode,defaultPoints:r.default_points,categoryPoints:r.category_points,formula:r.formula??undefined}),revision:Number(r.revision),changedBy:String(r.changed_by),reason:String(r.reason),changedAt:date(r.changed_at)}));
+        const current=history[0];
+        return current?{mode:current.mode,defaultPoints:current.defaultPoints,categoryPoints:current.categoryPoints,...(current.formula?{formula:current.formula}:{}),revision:current.revision,history}:{...defaultScoringConfig(),revision:0,history};
+    }
+    async getScoringPolicy(scope: ContributionScope | ProjectLeadScope): Promise<ProjectScoringPolicy> {
+        return this.tx(async db=>{await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");const {p}=scope?.role==="lead"?lead(scope):await this.scope(db,scope);return this.scoringPolicy(db,p);});
+    }
+    async changeScoringPolicy(scope: ProjectLeadScope, input: ScoringPolicyInput): Promise<ProjectScoringPolicy> {
+        const {p,actor}=lead(scope), why=text(input?.reason,"scoring policy change reason",4000), config=validateScoringConfig(input), expected=validateScoringRevision(input.expectedRevision);
+        if(expected===2147483647)throw new Error("Invalid scoring revision");
+        const lookup=config.formula?compileFormulaLookup(config.formula):null;
+        return this.tx(async db=>{
+            await db.query(`INSERT INTO openpayables.project_scoring_policies(project_id,revision,mode,default_points,category_points,changed_by,reason,formula,formula_lookup) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[p,expected+1,config.mode,JSON.stringify(config.defaultPoints),JSON.stringify(config.categoryPoints),actor,why,config.formula?JSON.stringify(config.formula):null,lookup?JSON.stringify(lookup):null]);
+            return this.scoringPolicy(db,p);
+        });
+    }
     async cancelAwardProposal(scope: ProjectLeadScope, proposalId: string, reason: string): Promise<GovernanceProposal> {
         const {p,actor}=lead(scope), id=uuid(proposalId), why=text(reason,"cancellation reason",4000);
         const viewScope: OperatorScope={role:"operator",projectId:p,operatorId:actor};
@@ -99,7 +120,7 @@ export class OpenPayablesGovernance {
         const ballots = (await db.query("SELECT contributor_id,choice FROM openpayables.ballots WHERE proposal_id=$1", [id])).rows.map(b => ({ contributorId: String(b.contributor_id), choice: b.choice as VoteChoice }));
         const tally = tallyVotes(weights, ballots), myId = scope.role === "contributor" ? scope.contributorId : null;
         const myWeight = weights.find(w => w.contributorId === myId)?.weight ?? 0, myVote = ballots.find(b => b.contributorId === myId)?.choice ?? null;
-        const collective = row.submission_id == null ? null : { submissionId: String(row.submission_id), recipientName: String(row.recipient_name), evidenceRef: String(row.evidence_ref), awardSize: row.award_size as AwardSize, reason: String(row.reason), deadline: date(row.deadline), outcome: row.outcome as "approved" | "declined" | null, creditEventId: row.credit_event_id == null ? null : String(row.credit_event_id) };
+        const collective = row.submission_id == null ? null : { submissionId: String(row.submission_id), recipientName: String(row.recipient_name), evidenceRef: String(row.evidence_ref), awardSize: row.award_size as AwardSize, proposedPoints: row.proposed_points == null ? undefined : Number(row.proposed_points), scoringRevision: row.scoring_revision == null ? 0 : Number(row.scoring_revision), ...(row.scoring_inputs==null?{}:{scoringInputs:row.scoring_inputs as ScoringInputs}), reason: String(row.reason), deadline: date(row.deadline), outcome: row.outcome as "approved" | "declined" | null, creditEventId: row.credit_event_id == null ? null : String(row.credit_event_id) };
         const now = (await db.query("SELECT clock_timestamp() AS now")).rows[0].now as Date;
         const expired = collective !== null && now.getTime() >= Date.parse(collective.deadline);
         return { id, title: String(row.title), description: String(row.description), status: row.status as "open" | "closed", openedAt: date(row.opened_at), closedAt: row.closed_at == null ? null : date(row.closed_at), tally, myWeight, myVote, collective, cancellation: row.cancelled_at == null ? null : { cancelledBy: String(row.cancelled_by), reason: String(row.cancellation_reason), cancelledAt: date(row.cancelled_at) }, canVote: row.status === "open" && !expired && myWeight > 0 && myVote === null, canFinalize: scope.role === "operator" && row.status === "open" && (!collective || expired || tally.uncast === 0) };
@@ -111,14 +132,14 @@ export class OpenPayablesGovernance {
         views.push(await this.view(db, row, scope)); return views; }); }
     async listOpenAwardSubmissionIds(scope: OperatorScope): Promise<string[]> { return this.tx(async (db) => { const { p } = await this.scope(db, scope, "operator"); const r = await db.query(`SELECT a.submission_id FROM openpayables.collective_award_proposals a JOIN openpayables.proposals p ON p.id=a.proposal_id WHERE a.project_id=$1 AND p.status='open'`, [p]); return r.rows.map(row => String(row.submission_id)); }); }
     async openAdvisoryProposal(scope: OperatorScope, title: string, description: string) { return this.tx(async (db) => { const { p, actor } = await this.scope(db, scope, "operator"); const proposal = await insertProposal(db, p, text(title, "title"), text(description, "description", 4000), actor); return this.get(db, p, String(proposal.id), scope); }); }
-    async openAwardProposal(scope: OperatorScope, submissionId: string, size: AwardSize, reason: string) { const id = uuid(submissionId), why = text(reason, "reason", 4000); if (!["small", "medium", "large"].includes(size))
+    async openAwardProposal(scope: OperatorScope, submissionId: string, size: AwardSize, reason: string, expectedScoringRevision?: number, scoringInputs?: ScoringInputs) { const id = uuid(submissionId), why = text(reason, "reason", 4000); if(expectedScoringRevision!==undefined)validateScoringRevision(expectedScoringRevision); if (!["small", "medium", "large"].includes(size))
         throw new Error("Invalid award size"); return this.tx(async (db) => { const { p, actor } = await this.scope(db, scope, "operator"); await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))", [`openpayables:submission:${id}`]); const s = (await db.query("SELECT * FROM openpayables.contribution_submissions WHERE project_id=$1 AND id=$2", [p, id])).rows[0]; if (!s)
         throw new Error("Submission not found in project"); const previous = (await db.query("SELECT * FROM openpayables.collective_award_proposals WHERE submission_id=$1 AND NOT cancelled", [id])).rows[0]; if (previous) {
-        if (previous.award_size !== size || previous.reason !== why)
+        if (previous.award_size !== size || previous.reason !== why || (expectedScoringRevision!==undefined && expectedScoringRevision!==Number(previous.scoring_revision??0)) || !sameScoringInputs(previous.scoring_inputs,scoringInputs))
             throw new Error("Collective proposal already exists with different terms");
         return this.get(db, p, String(previous.proposal_id), scope);
     } if ((await db.query("SELECT 1 FROM openpayables.contribution_submission_decisions WHERE submission_id=$1", [id])).rowCount)
-        throw new Error("Submission already decided"); const proposal = await insertProposal(db, p, `Contribution award: ${String(s.category_code)}`, String(s.description), actor, String(s.contributor_id)); await db.query(`INSERT INTO openpayables.collective_award_proposals(proposal_id,project_id,submission_id,award_size,reason,deadline) SELECT id,project_id,$2,$3,$4,opened_at+interval '168 hours' FROM openpayables.proposals WHERE id=$1`, [proposal.id, id, size, why]); return this.get(db, p, String(proposal.id), scope); }); }
+        throw new Error("Submission already decided"); const proposal = await insertProposal(db, p, `Contribution award: ${String(s.category_code)}`, String(s.description), actor, String(s.contributor_id)); await db.query(`INSERT INTO openpayables.collective_award_proposals(proposal_id,project_id,submission_id,award_size,reason,deadline,scoring_revision,scoring_inputs) SELECT id,project_id,$2,$3,$4,opened_at+interval '168 hours',$5,$6 FROM openpayables.proposals WHERE id=$1`, [proposal.id, id, size, why, expectedScoringRevision??null,scoringInputs===undefined?null:JSON.stringify(scoringInputs)]); return this.get(db, p, String(proposal.id), scope); }); }
     async castVote(scope: ContributorScope, proposalId: string, choice: VoteChoice) { const id = uuid(proposalId); if (!["yes", "no", "abstain"].includes(choice))
         throw new Error("Invalid vote choice"); return this.tx(async (db) => { const { p, actor } = await this.scope(db, scope, "contributor"); const r = await db.query("SELECT status FROM openpayables.proposals WHERE id=$1 AND project_id=$2 FOR UPDATE", [id, p]); if (r.rowCount !== 1)
         throw new Error("Proposal not found in project"); const v = await this.get(db, p, id, scope); if (v.myVote === choice)

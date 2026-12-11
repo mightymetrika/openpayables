@@ -23,6 +23,8 @@ const migrations = [
   { version: "016_contribution_submissions", url: new URL("../../../sql/016_contribution_submissions.sql", import.meta.url) },
   { version: "017_collective_approval", url: new URL("../../../sql/017_collective_approval.sql", import.meta.url) },
   { version: "018_project_governance_policies", url: new URL("../../../sql/018_project_governance_policies.sql", import.meta.url) },
+  { version: "019_project_scoring_policies", url: new URL("../../../sql/019_project_scoring_policies.sql", import.meta.url) },
+  { version: "020_formula_scoring", url: new URL("../../../sql/020_formula_scoring.sql", import.meta.url) },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {

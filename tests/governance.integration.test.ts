@@ -296,6 +296,7 @@ suite("embeddable governance (dedicated TEST database)", () => {
             const base = await readFile(new URL("../sql/deployment/contribution_role.sql", import.meta.url), "utf8"), extension = await readFile(new URL("../sql/deployment/collective_role_grants.sql", import.meta.url), "utf8");
             await db.query(base.slice(base.indexOf("CREATE ROLE"), base.indexOf("COMMIT;")).replaceAll("openpayables_contribution_writer", role));
             await db.query(extension.slice(extension.indexOf("GRANT SELECT"), extension.indexOf("COMMIT;")).replaceAll("openpayables_contribution_writer", role));
+            await db.query(`GRANT SELECT (scoring_revision,scoring_inputs) ON openpayables.credit_events TO ${role}`);
             const policyGrants=await readFile(new URL("../sql/deployment/policy_role_grants.sql",import.meta.url),"utf8");
             await db.query(policyGrants.slice(policyGrants.indexOf("GRANT SELECT"),policyGrants.indexOf("COMMIT;")).replaceAll("openpayables_contribution_writer",role));
             await db.query(`SET LOCAL ROLE ${role}`);

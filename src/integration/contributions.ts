@@ -5,6 +5,8 @@
 import { randomUUID } from "node:crypto";
 import type { PoolClient } from "pg";
 import { createPool } from "../storage/postgres/connection.js";
+import { validateScoringRevision } from "../core/scoring.js";
+import { sameScoringInputs, type ScoringInputs } from "../core/formula.js";
 import { insertCreditAward } from "../storage/postgres/repository.js";
 import type { AwardSize, ContributionCategory, ContributionInput, ContributionSubmission } from "../browser/index.js";
 
@@ -37,10 +39,11 @@ function submissionId(value: unknown) {
   return id;
 }
 const select = `SELECT s.*, c.display_name, d.outcome, d.award_size, d.reason AS decision_reason,
- d.decided_by, d.credit_event_id, d.decided_at
+ d.decided_by, d.credit_event_id, d.decided_at, e.points_delta AS awarded_points, e.scoring_revision, e.scoring_inputs
  FROM openpayables.contribution_submissions s
  JOIN openpayables.contributors c ON c.id=s.contributor_id
- LEFT JOIN openpayables.contribution_submission_decisions d ON d.project_id=s.project_id AND d.submission_id=s.id`;
+ LEFT JOIN openpayables.contribution_submission_decisions d ON d.project_id=s.project_id AND d.submission_id=s.id
+ LEFT JOIN openpayables.credit_events e ON e.id=d.credit_event_id`;
 function instant(value: unknown): string { return (value instanceof Date ? value : new Date(String(value))).toISOString(); }
 function map(row: Record<string, unknown>): ContributionSubmission {
   return { id: String(row.id), projectId: String(row.project_id), contributorId: String(row.contributor_id),
@@ -48,6 +51,9 @@ function map(row: Record<string, unknown>): ContributionSubmission {
     evidenceRef: String(row.evidence_ref), submittedAt: instant(row.submitted_at),
     decision: row.outcome == null ? null : {
       outcome: row.outcome as "approved" | "declined", awardSize: row.award_size as AwardSize | null,
+      awardedPoints: row.awarded_points == null ? null : Number(row.awarded_points),
+      ...(row.scoring_revision==null?{}:{scoringRevision:Number(row.scoring_revision)}),
+      ...(row.scoring_inputs==null?{}:{scoringInputs:row.scoring_inputs as ScoringInputs}),
       reason: String(row.decision_reason), decidedBy: String(row.decided_by),
       creditEventId: row.credit_event_id == null ? null : String(row.credit_event_id),
       decidedAt: instant(row.decided_at),
@@ -97,13 +103,14 @@ export class OpenPayablesContributions {
     const rows = await this.pool.query(`${select} WHERE s.project_id=$1 AND d.submission_id IS NULL ORDER BY s.submitted_at,s.id LIMIT 50 OFFSET $2`, [p, offsetValue(offset)]);
     return rows.rows.map(map);
   }
-  async approveSubmission(scope: OperatorScope, id: string, size: AwardSize, reason: string) {
+  async approveSubmission(scope: OperatorScope, id: string, size: AwardSize, reason: string, expectedScoringRevision?: number, scoringInputs?: ScoringInputs) {
     if (size !== "small" && size !== "medium" && size !== "large") throw new Error("Invalid award size");
-    return this.decide(scope,id,size,reason);
+    return this.decide(scope,id,size,reason,expectedScoringRevision,scoringInputs);
   }
   async rejectSubmission(scope: OperatorScope, id: string, reason: string) { return this.decide(scope,id,null,reason); }
-  private async decide(scope: OperatorScope, id: string, size: AwardSize | null, reason: string): Promise<ContributionSubmission> {
+  private async decide(scope: OperatorScope, id: string, size: AwardSize | null, reason: string, expectedScoringRevision?: number, scoringInputs?: ScoringInputs): Promise<ContributionSubmission> {
     const p = project(scope), actor = operator(scope), key = submissionId(id), why = text(reason,"decision reason",4000);
+    if (expectedScoringRevision !== undefined) validateScoringRevision(expectedScoringRevision);
     return this.transaction(async db => {
       // Transaction-scoped lock avoids UPDATE privileges on immutable records.
       await db.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [`openpayables:submission:${key.toLowerCase()}`]);
@@ -112,13 +119,13 @@ export class OpenPayablesContributions {
       const existing = map(rows.rows[0]);
       const outcome = size === null ? "declined" : "approved";
       if (existing.decision) {
-        if (existing.decision.outcome !== outcome || existing.decision.awardSize !== size || existing.decision.reason !== why || existing.decision.decidedBy !== actor) throw new Error("Submission already decided with different immutable terms");
+        if (existing.decision.outcome !== outcome || existing.decision.awardSize !== size || existing.decision.reason !== why || existing.decision.decidedBy !== actor || (expectedScoringRevision!==undefined&&expectedScoringRevision!==(existing.decision.scoringRevision??0)) || !sameScoringInputs(existing.decision.scoringInputs,scoringInputs)) throw new Error("Submission already decided with different immutable terms");
         return existing;
       }
       let awardId: string | null = null;
       if (size !== null) {
         const award = await insertCreditAward(db, { projectId:p, contributorId:existing.contributorId, category:existing.category, size,
-          source:"submission", sourceId:existing.evidenceRef, role:"contributor", reason:why, approvedBy:actor });
+          source:"submission", sourceId:existing.evidenceRef, role:"contributor", reason:why, approvedBy:actor, expectedScoringRevision, scoringInputs });
         awardId = String(award.id);
       }
       await db.query(`INSERT INTO openpayables.contribution_submission_decisions(submission_id,project_id,outcome,award_size,reason,decided_by,credit_event_id)

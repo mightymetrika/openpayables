@@ -1,6 +1,6 @@
 {
   "name": "openpayables",
-  "version": "0.2.0-alpha.6",
+  "version": "0.2.0-alpha.7",
   "private": true,
   "description": "Project-scoped contribution credits, governance and deterministic revenue-sharing infrastructure",
   "type": "module",
@@ -12,7 +12,7 @@
     "cli": "tsx src/cli/index.ts",
     "db:migrate": "tsx src/storage/postgres/migrate.ts",
     "test": "vitest run",
-    "test:integration": "vitest run tests/postgres.integration.test.ts tests/finance.integration.test.ts tests/github.integration.test.ts tests/github-approval.integration.test.ts tests/github-app.integration.test.ts tests/github-identity-verification.integration.test.ts tests/operator-setup.integration.test.ts tests/operator-review.integration.test.ts tests/pool.integration.test.ts tests/application-read.integration.test.ts tests/live-pilot.integration.test.ts tests/live-pilot-transfer.integration.test.ts tests/contribution-submissions.integration.test.ts tests/governance.integration.test.ts",
+    "test:integration": "vitest run tests/postgres.integration.test.ts tests/finance.integration.test.ts tests/github.integration.test.ts tests/github-approval.integration.test.ts tests/github-app.integration.test.ts tests/github-identity-verification.integration.test.ts tests/operator-setup.integration.test.ts tests/operator-review.integration.test.ts tests/pool.integration.test.ts tests/application-read.integration.test.ts tests/live-pilot.integration.test.ts tests/live-pilot-transfer.integration.test.ts tests/contribution-submissions.integration.test.ts tests/governance.integration.test.ts tests/scoring.integration.test.ts",
     "lint": "eslint .",
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.vercel.json",
     "check": "npm test && npm run lint && npm run build",
@@ -26,7 +26,8 @@
     "example:contributions": "node examples/contribution-workflow/run.mjs"
   },
   "dependencies": {
-    "pg": "^8.13.1"
+    "pg": "^8.13.1",
+    "@marcbachmann/cel-js": "8.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",

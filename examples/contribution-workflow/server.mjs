@@ -57,19 +57,20 @@ const server=createServer(async(req,res)=>{
     const canManagePolicy=auth===`Bearer ${leadToken}`;
     if(req.method==="GET"&&req.url==="/api/view"){
       if(scope.role==="contributor"){
-        const [categories,submissions,view,proposals,policy]=await Promise.all([api.listCategories(scope),api.listOwnSubmissions(scope),reader.contributorView(scope.projectId,scope.contributorId),governance.listProposals(scope),governance.getApprovalPolicy(scope)]);
-        return json(res,200,{role:scope.role,categories,proposals,policy,data:{displayName:view.displayName,points:view.points,recentCredits:view.recentCredits,submissions}});
+        const [categories,submissions,view,proposals,policy,scoringPolicy]=await Promise.all([api.listCategories(scope),api.listOwnSubmissions(scope),reader.contributorView(scope.projectId,scope.contributorId),governance.listProposals(scope),governance.getApprovalPolicy(scope),governance.getScoringPolicy(scope)]);
+        return json(res,200,{role:scope.role,categories,proposals,policy,scoringPolicy,data:{displayName:view.displayName,points:view.points,recentCredits:view.recentCredits,submissions}});
       }
       const submissions=await api.listPendingSubmissions(scope);
       const ids=[...new Set(submissions.map(s=>s.contributorId))];
       const existingCreditsByContributor=Object.fromEntries(await Promise.all(ids.map(async id=>[id,(await reader.contributorView(scope.projectId,id)).recentCredits])));
-      const [proposals,reservedSubmissionIds,policy]=await Promise.all([governance.listProposals(scope),governance.listOpenAwardSubmissionIds(scope),governance.getApprovalPolicy(scope)]);
-      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor,proposals,reservedSubmissionIds,policy,canManagePolicy});
+      const [proposals,reservedSubmissionIds,policy,scoringPolicy,categories]=await Promise.all([governance.listProposals(scope),governance.listOpenAwardSubmissionIds(scope),governance.getApprovalPolicy(scope),governance.getScoringPolicy(scope),api.listCategories(scope)]);
+      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor,proposals,reservedSubmissionIds,policy,scoringPolicy,categories,canManagePolicy});
     }
-    if(req.method==="POST"&&["/api/policy","/api/cancel-award"].includes(req.url)){
+    if(req.method==="POST"&&["/api/policy","/api/scoring-policy","/api/cancel-award"].includes(req.url)){
       if(!canManagePolicy)return json(res,403,{error:"Project lead access required"});
       const input=await body(req);
       if(req.url==="/api/policy")return json(res,200,await governance.changeApprovalPolicy(lead,{mode:input.mode,expectedRevision:input.expectedRevision,reason:input.reason}));
+      if(req.url==="/api/scoring-policy")return json(res,200,await governance.changeScoringPolicy(lead,input));
       return json(res,200,await governance.cancelAwardProposal(lead,input.proposalId,input.reason));
     }
     if(req.method==="POST"&&req.url==="/api/submit"){
@@ -79,8 +80,8 @@ const server=createServer(async(req,res)=>{
     }
     if(req.method==="POST"&&req.url==="/api/decision"){
       if(scope.role!=="operator")return json(res,403,{error:"Operator access required"});
-      const {submissionId,awardSize,reason}=await body(req);
-      return json(res,200,awardSize===null?await api.rejectSubmission(scope,submissionId,reason):await api.approveSubmission(scope,submissionId,awardSize,reason));
+      const {submissionId,awardSize,reason,expectedScoringRevision,scoringInputs}=await body(req);
+      return json(res,200,awardSize===null?await api.rejectSubmission(scope,submissionId,reason):await api.approveSubmission(scope,submissionId,awardSize,reason,expectedScoringRevision,scoringInputs));
     }
     if(req.method==="POST"&&["/api/propose-award","/api/advisory","/api/finalize","/api/vote"].includes(req.url)){
       if(req.url==="/api/vote"){
@@ -89,7 +90,7 @@ const server=createServer(async(req,res)=>{
       }
       if(scope.role!=="operator")return json(res,403,{error:"Operator access required"});
       const input=await body(req);
-      if(req.url==="/api/propose-award")return json(res,200,await governance.openAwardProposal(scope,input.submissionId,input.awardSize,input.reason));
+      if(req.url==="/api/propose-award")return json(res,200,await governance.openAwardProposal(scope,input.submissionId,input.awardSize,input.reason,input.expectedScoringRevision,input.scoringInputs));
       if(req.url==="/api/advisory")return json(res,200,await governance.openAdvisoryProposal(scope,input.title,input.description));
       return json(res,200,await governance.finalizeProposal(scope,input.proposalId));
     }
@@ -97,7 +98,7 @@ const server=createServer(async(req,res)=>{
   }catch(error){
     // Never expose PostgreSQL details, secrets, or stack traces to browsers.
     const msg=error instanceof Error?error.message:"Request failed";
-    const safe=/^(Invalid |Evidence already submitted|Submission already decided|Submission not found|Contributor not found|Collective proposal|Submission requires collective|Vote not permitted|Cannot open a vote|Proposal not found|Approval policy|Project not found)/.test(msg)?msg:"Request failed; verify the submission or review input.";
+    const safe=/^(Invalid |Evidence already submitted|Submission already decided|Submission not found|Contributor not found|Collective proposal|Submission requires collective|Vote not permitted|Cannot open a vote|Proposal not found|Approval policy|Scoring policy|Scoring award|Project not found)/.test(msg)?msg:"Request failed; verify the submission or review input.";
     if(!res.headersSent)json(res,400,{error:safe});else res.end();
   }
 });
@@ -152,6 +153,32 @@ if(process.argv.includes("--smoke")){
     assert.equal((await request(operatorToken,"/api/decision","POST",thirdTerms)).status,200);
     const policyView=await(await request(contributorToken,"/api/view")).json();
     assert.equal(policyView.data.points,12);assert.equal(policyView.policy.mode,"operator_only");assert.equal(policyView.policy.history.length,2);
+    const scoring={mode:"table",defaultPoints:{small:2,medium:5,large:10},categoryPoints:{development:{small:4,medium:24,large:32}},expectedRevision:0,reason:"Synthetic scoring table"};
+    assert.equal((await request(operatorToken,"/api/scoring-policy","POST",scoring)).status,403);
+    assert.equal((await request(contributorToken,"/api/scoring-policy","POST",scoring)).status,403);
+    assert.equal((await request(leadToken,"/api/scoring-policy","POST",scoring)).status,200);
+    const fourth=await(await request(contributorToken,"/api/submit","POST",{...input,evidenceRef:"example:scoring"})).json();
+    const fourthTerms={submissionId:fourth.id,awardSize:"medium",reason:"Custom scoring",expectedScoringRevision:1};
+    assert.equal((await request(operatorToken,"/api/decision","POST",{...fourthTerms,expectedScoringRevision:0})).status,400);
+    const fourthResponse=await request(operatorToken,"/api/decision","POST",fourthTerms);assert.equal(fourthResponse.status,200);assert.equal((await fourthResponse.json()).decision.awardedPoints,24);
+    const scoringView=await(await request(contributorToken,"/api/view")).json();assert.equal(scoringView.data.points,36);assert.equal(scoringView.scoringPolicy.revision,1);
+    console.log("Installed package HTTP table scoring PASS (lead scope, stale revision rejection, 24-point award).");
+    const formula={mode:"formula",defaultPoints:{small:1,medium:3,large:8},categoryPoints:{},formula:{engine:"cel-js@8.0.0",expression:"size_points * effort",inputs:[{name:"effort",min:1,max:10}]},expectedRevision:1,reason:"Synthetic formula"};
+    assert.equal((await request(operatorToken,"/api/scoring-policy","POST",formula)).status,403);
+    assert.equal((await request(leadToken,"/api/scoring-policy","POST",{...formula,formula:{...formula.formula,expression:"size_points / (effort - 2)"}})).status,400);
+    assert.equal((await request(leadToken,"/api/scoring-policy","POST",formula)).status,200);
+    const fifth=await(await request(contributorToken,"/api/submit","POST",{...input,evidenceRef:"example:formula"})).json();
+    const formulaTerms={submissionId:fifth.id,awardSize:"medium",reason:"Formula award",expectedScoringRevision:2,scoringInputs:{effort:8}};
+    assert.equal((await request(operatorToken,"/api/decision","POST",{...formulaTerms,scoringInputs:{effort:11}})).status,400);
+    const formulaResponse=await request(operatorToken,"/api/decision","POST",formulaTerms);assert.equal(formulaResponse.status,200);assert.equal((await formulaResponse.json()).decision.awardedPoints,24);
+    assert.equal((await request(leadToken,"/api/policy","POST",{mode:"flexible",expectedRevision:2,reason:"Formula vote"})).status,200);
+    const sixth=await(await request(contributorToken,"/api/submit","POST",{...input,evidenceRef:"example:formula-vote"})).json();
+    const voteResponse=await request(operatorToken,"/api/propose-award","POST",{...formulaTerms,submissionId:sixth.id,scoringInputs:{effort:6}});assert.equal(voteResponse.status,200);const formulaVote=await voteResponse.json();assert.equal(formulaVote.collective.proposedPoints,18);
+    assert.equal((await request(leadToken,"/api/scoring-policy","POST",{mode:"default",defaultPoints:{small:1,medium:3,large:8},categoryPoints:{},expectedRevision:2,reason:"Restore"})).status,200);
+    assert.equal((await request(voterToken,"/api/vote","POST",{proposalId:formulaVote.id,choice:"yes"})).status,200);
+    assert.equal((await request(operatorToken,"/api/finalize","POST",{proposalId:formulaVote.id})).status,200);
+    const formulaFinalView=await(await request(contributorToken,"/api/view")).json();assert.equal(formulaFinalView.data.points,78);assert.equal(formulaFinalView.data.submissions.find(s=>s.id===sixth.id).decision.scoringInputs.effort,6);
+    console.log("Installed package HTTP formula scoring PASS (lead scope, exhaustive validation, inputs, frozen vote across policy change).");
     console.log("Installed package HTTP policy transitions PASS (lead scope, mandatory vote, fallback, audited cancellation, direct recovery).");
   }finally{await close();}
 }else{

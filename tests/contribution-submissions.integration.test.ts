@@ -103,6 +103,7 @@ suite("contribution submissions (dedicated TEST database)", () => {
         const grants=script.slice(script.indexOf("CREATE ROLE"),script.indexOf("COMMIT;")).replaceAll("openpayables_contribution_writer",role);
         await db.query(grants);
         // PostgreSQL 16+ may require explicit SET membership for non-superuser admins.
+        await db.query(`GRANT SELECT (scoring_revision,scoring_inputs) ON openpayables.credit_events TO ${role}`);
         await db.query(`GRANT ${role} TO CURRENT_USER`);
         await db.query(`SET LOCAL ROLE ${role}`);
         const permissions=await db.query(`SELECT

@@ -2,16 +2,16 @@
 
 Free, open-source, self-hosted software for contribution tracking, contributor governance, and deterministic compensation allocation.
 
-**Current public release: [v0.2.0-alpha.6](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.6)**. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
+**Current public release: [v0.2.0-alpha.7](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.7)**. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
 
-Alpha.6 adds project-lead-controlled operator-only, flexible and collective-required approval policies, immutable transition history and explicit cancellation/recovery of unresolved collective votes. See [embeddable governance](docs/EMBEDDABLE_GOVERNANCE.md). Existing projects retain flexible approval by default.
+Alpha.7 adds project-lead-controlled scoring: the original 1/3/8 rubric, custom tables with optional category overrides, and bounded CEL mathematical expressions with explicit numerical inputs. Scoring is independent of approval policies; immutable revisions preserve historical awards and open vote terms. See [embeddable governance](docs/EMBEDDABLE_GOVERNANCE.md). Existing projects retain flexible approval and default scoring.
 
 OpenPayables is software, not a centralized payment intermediary. Each independent operator controls its own database, Stripe account, funds, contributor relationships, and financial obligations. Adopting projects can monetize their own products independently of OpenPayables.
 
 ## What you can do
 
 - Register projects, contributors, contribution categories, and public GitHub evidence sources.
-- Award auditable contribution credits using the 1/3/8-point rubric; reverse credits through separate immutable events.
+- Award auditable contribution credits using default, custom table or mathematical expression scoring; reverse credits through separate immutable events.
 - Discover public GitHub pull requests and reviews, verify contributor GitHub identity, and explicitly approve evidence. No automatic scoring or payments.
 - Run weighted governance votes with frozen voting weights.
 - Preview deterministic integer-cent allocations and approve TEST-funded distribution periods with locked point snapshots.
@@ -26,13 +26,13 @@ Alpha.5 adds contributor evidence submission, operator approval/decline, a contr
 
 Requires Node.js 24+, npm, and a dedicated operator-owned PostgreSQL 16+ database (validated on PostgreSQL 17). Use a trusted terminal; the operator ID is a recorded label, not an authentication mechanism.
 
-1. Download `openpayables-0.2.0-alpha.6.tgz` and `SHA256SUMS.txt` from the [GitHub release](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.6).
-2. Verify the archive's SHA-256 against `SHA256SUMS.txt` (PowerShell: `Get-FileHash -Algorithm SHA256 .\openpayables-0.2.0-alpha.6.tgz`).
+1. Download `openpayables-0.2.0-alpha.7.tgz` and `SHA256SUMS.txt` from the [GitHub release](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.7).
+2. Verify the archive's SHA-256 against `SHA256SUMS.txt` (PowerShell: `Get-FileHash -Algorithm SHA256 .\openpayables-0.2.0-alpha.7.tgz`).
 3. In a separate operator installation directory, install and configure the package:
 
 ```powershell
 npm init -y
-npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.6.tgz"
+npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.7.tgz"
 # Supply your own dedicated database URL privately in the session.
 $env:OPENPAYABLES_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/DEDICATED_OPENPAYABLES_DATABASE'
 $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
@@ -42,7 +42,7 @@ $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
 
 Never point the migrator at another application's database. Do not put secrets in source control or chats. The package is deliberately `private: true` to prevent accidental npm registry publication; installation from the GitHub tarball is supported.
 
-For upgrades, coordinate all writers on alpha.6 before using cancellation, apply migration 018 in the dedicated database, and provision the optional policy grants where needed. See [the installation and operator guide](docs/TECHNICAL_PREVIEW_RELEASE.md) for details.
+For upgrades, coordinate all writers on alpha.7, apply all pending migrations through 020 in the dedicated database, and provision the applicable optional policy, scoring and formula grants before enabling custom scoring. See [the installation and operator guide](docs/TECHNICAL_PREVIEW_RELEASE.md) for details.
 
 ## Try the contribution workflow
 
@@ -83,7 +83,7 @@ Remove-Item Env:OPENPAYABLES_TEST_ADMIN_DATABASE_URL
 .\scripts\technical-preview-smoke.ps1
 ```
 
-Accepted alpha.6 application source `5f7fcc3020bbc0a60959e3c1ad417700b7eaf035`: 220 tests across 32 files, ESLint, TypeScript/Vercel compilation, 18 local TEST migrations, independent installed-package contribution, governance and policy transition HTTP acceptance, legacy CLI/read-only smoke, and focused browser acceptance. The prior alpha.4 hosted TEST milestone accepted genuine signed Stripe events and duplicate reconciliation. No LIVE financial acceptance or independent bank receipt is claimed.
+Alpha.7 acceptance (December 10, 2026): 264 tests across 35 files, ESLint, TypeScript/Vercel compilation, 20 local TEST migrations, independent installed-package contribution, governance, table and formula scoring, policy transition HTTP acceptance, legacy CLI/read-only smoke, and consolidated browser acceptance. The prior alpha.4 hosted TEST milestone accepted genuine signed Stripe events and duplicate reconciliation. No LIVE financial acceptance or independent bank receipt is claimed.
 
 ## Project status
 
