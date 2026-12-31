@@ -1,3 +1,48 @@
+# 2026-12-30 — Alpha.8 Implementation 02 · Local TEST candidate
+
+Read [AGENTS.md](AGENTS.md) and [the period rules](docs/DISTRIBUTION_POLICIES.md).
+Base remains 363fcda04f2601f483c37db75a75225c84067848 with the five verified
+01a paths. Windows 01a passed 198 unit tests, lint, both type checks and 5,454
+arithmetic cases. The Windows handoff hash reflects CRLF.
+
+Migration 021 adds lifetime revision zero, lead-controlled policy history and
+explicit sequential contribution closes. A no-revenue close can contain awards
+or zero events. Membership freezes at close and later reversals remain separate.
+No financial period, payout, UI, adopter, package version or LIVE change.
+The optional trusted writer grants require separate provisioning.
+
+Linux isolated PostgreSQL 17.12 passed 276 baseline and 283 candidate tests,
+including seven new integration tests, lint and both builds. Windows 02
+validation is pending. Review the log before a development checkpoint.
+A future increment can connect policy-aware preview and approval with shared
+frozen inputs. Current financial preview and approval still use lifetime credits.
+
+---
+
+# 2026-12-30 — Alpha.8 Implementation 01a · Offline candidate
+
+Start with [AGENTS.md](AGENTS.md) for scope discipline, design continuity and
+verification. Keep one-off previews and evidence outside the repository.
+Preserve existing workflows and change only what the approved task requires.
+
+- Base is alpha.7 closeout `363fcda04f2601f483c37db75a75225c84067848`.
+  The three [Implementation 01](docs/DISTRIBUTION_POLICIES.md) files are
+  unchanged. This update adds the repository instructions and this entry.
+- The owner confirmed independent historical and recent shares. The current
+  period counts toward the recent window. The engine supports lifetime and
+  split calculations offline. The example percentages are illustrative.
+  Existing CLI and approval behavior still use lifetime credits.
+- For BlindStats, use evidence from `mightymetrika/blindstats` only for now.
+  Preserve support for multiple registered repositories. Tools used to develop
+  a contribution do not earn separate credit automatically. LLM-assisted
+  quantification is a future option. No adopter or source registration changed.
+- Linux offline checks passed for the candidate. Review the Windows validation
+  log before accepting it. The next proposed work is versioned project-lead
+  settings and explicit contribution periods. No migration, release, hosted
+  action or payment is part of this increment. Keep LIVE execution locked.
+
+---
+
 # 2026-12-10 - Alpha.7 PUBLIC RELEASE VERIFIED; feature milestone CLOSED
 
 - Public GitHub prerelease: https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.7

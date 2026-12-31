@@ -1,4 +1,5 @@
 /** Trusted host-server API: scopes must be resolved by the adopting server. */
+import { validateDistributionPolicy, type DistributionPolicy } from "../core/distribution-policy.js";
 import type { PoolClient } from "pg";
 import { createPool } from "../storage/postgres/connection.js";
 import { insertCreditAward, insertProposal } from "../storage/postgres/repository.js";
@@ -26,6 +27,24 @@ const select = `SELECT p.*, a.submission_id,a.award_size,a.proposed_points,a.sco
  LEFT JOIN openpayables.contribution_submissions s ON s.id=a.submission_id LEFT JOIN openpayables.contributors c ON c.id=s.contributor_id
  LEFT JOIN openpayables.contribution_submission_decisions d ON d.governance_proposal_id=p.id
  LEFT JOIN openpayables.collective_award_cancellations x ON x.proposal_id=p.id`;
+export type { DistributionPolicy } from "../core/distribution-policy.js";
+function distributionIndex(value: number) {
+    if (!Number.isInteger(value) || value < 0 || value > 2147483647) throw new Error("Invalid distribution index");
+    return value;
+}
+function distributionRevision(row: Record<string, unknown>) {
+    const policy: DistributionPolicy = row.mode === "lifetime" ? { mode: "lifetime" } : {
+        mode: "split", historicalBps: Number(row.historical_bps), recentPeriods: Number(row.recent_periods),
+    };
+    return { policy, revision: Number(row.revision), changedBy: String(row.changed_by),
+        reason: String(row.reason), changedAt: date(row.changed_at) };
+}
+function closedPeriod(row: Record<string, unknown>) {
+    return { period: Number(row.period), policyRevision: Number(row.policy_revision), label: String(row.label),
+        revenueStatus: row.revenue_status as "no_revenue" | "revenue", closedBy: String(row.closed_by),
+        closedAt: date(row.closed_at), eventCount: Number(row.event_count) };
+}
+
 export class OpenPayablesGovernance {
     private readonly pool;
     constructor(connectionString: string) { this.pool = createPool(connectionString); }
@@ -51,6 +70,68 @@ export class OpenPayablesGovernance {
             throw new Error("Contributor not found in project");
         return { p, actor };
     }
+    /** Host-resolved lead only. State and pending event count come from one database snapshot. */
+    async getDistributionState(scope: ProjectLeadScope) {
+        const { p } = lead(scope);
+        const { rows } = await this.pool.query(
+            `SELECT r.*,
+              (SELECT coalesce(max(period),0)+1 FROM openpayables.contribution_periods WHERE project_id=$1) AS next_period,
+              (SELECT count(*) FROM openpayables.credit_events e WHERE e.project_id=$1 AND NOT EXISTS
+                (SELECT FROM openpayables.contribution_period_events m WHERE m.event_id=e.id)) AS pending
+             FROM openpayables.distribution_policy_revisions r WHERE project_id=$1 ORDER BY revision DESC LIMIT 1`, [p]);
+        if (!rows.length) throw new Error("Project not found");
+        return { current: distributionRevision(rows[0]), nextPeriod: Number(rows[0].next_period),
+            pendingEvents: Number(rows[0].pending) };
+    }
+
+    async listDistributionPolicies(scope: ProjectLeadScope, offset = 0) {
+        const { p } = lead(scope);
+        const result = await this.pool.query(
+            `SELECT * FROM openpayables.distribution_policy_revisions WHERE project_id=$1
+             ORDER BY revision DESC LIMIT 50 OFFSET $2`, [p, distributionIndex(offset)]);
+        return result.rows.map(distributionRevision);
+    }
+
+    async changeDistributionPolicy(scope: ProjectLeadScope, input: {
+        policy: DistributionPolicy; expectedRevision: number; reason: string;
+    }) {
+        const { p, actor } = lead(scope);
+        const policy = validateDistributionPolicy(input.policy);
+        const split = policy.mode === "split" ? policy : null;
+        if (split) distributionIndex(split.recentPeriods);
+        const result = await this.pool.query(
+            "SELECT * FROM openpayables.change_distribution_policy($1,$2,$3,$4,$5,$6,$7)",
+            [p, actor, distributionIndex(input.expectedRevision), policy.mode, split?.historicalBps ?? null,
+             split?.recentPeriods ?? null, text(input.reason, "reason", 4000)]);
+        return distributionRevision(result.rows[0]);
+    }
+
+    async listContributionPeriods(scope: ProjectLeadScope, offset = 0) {
+        const { p } = lead(scope);
+        const result = await this.pool.query(
+            `SELECT c.*, (SELECT count(*) FROM openpayables.contribution_period_events m
+                WHERE m.project_id=c.project_id AND m.period=c.period) AS event_count
+             FROM openpayables.contribution_periods c WHERE c.project_id=$1
+             ORDER BY c.period DESC LIMIT 50 OFFSET $2`, [p, distributionIndex(offset)]);
+        return result.rows.map(closedPeriod);
+    }
+
+    async closeContributionPeriod(scope: ProjectLeadScope, input: {
+        expectedRevision: number; expectedPeriod: number; expectedEvents: number;
+        label: string; revenueStatus: "no_revenue" | "revenue";
+    }) {
+        const { p, actor } = lead(scope);
+        if (input.revenueStatus !== "no_revenue" && input.revenueStatus !== "revenue")
+            throw new Error("Invalid revenue status");
+        if (!Number.isSafeInteger(input.expectedEvents) || input.expectedEvents < 0 || input.expectedPeriod < 1)
+            throw new Error("Invalid period or pending event count");
+        const result = await this.pool.query(
+            "SELECT * FROM openpayables.close_contribution_period($1,$2,$3,$4,$5,$6,$7)",
+            [p, actor, distributionIndex(input.expectedRevision), distributionIndex(input.expectedPeriod),
+             text(input.label, "period label", 200), input.revenueStatus, input.expectedEvents]);
+        return closedPeriod({ ...result.rows[0], event_count: input.expectedEvents });
+    }
+
     private async policyHistory(db: PoolClient, p: string, offset: number): Promise<ApprovalPolicyChange[]> {
         if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid offset");
         const rows = (await db.query(`SELECT * FROM openpayables.project_approval_policy_history WHERE project_id=$1 ORDER BY revision DESC LIMIT 50 OFFSET $2`, [p, offset])).rows;

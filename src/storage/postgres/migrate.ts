@@ -25,6 +25,7 @@ const migrations = [
   { version: "018_project_governance_policies", url: new URL("../../../sql/018_project_governance_policies.sql", import.meta.url) },
   { version: "019_project_scoring_policies", url: new URL("../../../sql/019_project_scoring_policies.sql", import.meta.url) },
   { version: "020_formula_scoring", url: new URL("../../../sql/020_formula_scoring.sql", import.meta.url) },
+  { version: "021_distribution_policies", url: new URL("../../../sql/021_distribution_policies.sql", import.meta.url) },
 ];
 
 export async function migrate(pool: Pool): Promise<void> {
