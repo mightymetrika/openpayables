@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process";
+import { OpenPayablesContributorReview } from "../src/operator/review.js";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -156,4 +158,93 @@ describe.skipIf(!url)("distribution policies and independent contribution period
         expect((await db.query("SELECT has_table_privilege(current_user,$1,'INSERT,UPDATE,DELETE') AS allowed",["openpayables."+table])).rows[0].allowed).toBe(false);
     } finally { await db.query("ROLLBACK"); db.release(); await adminPool.end(); }
   });
+
+  const review = new OpenPayablesContributorReview(pool);
+  it("keeps default lifetime balances current and closed lifetime allocations fixed", async () => {
+    const lead = await fixture(), id = lead.projectId;
+    await award(lead, "A");
+    await gov.closeContributionPeriod(lead, close(1, 1));
+    const fixed = await review.previewClosedPeriod(id, 101, 1);
+    expect(fixed).toMatchObject({ mode:"lifetime", policyRevision:0, allocatedCents:101 });
+    expect(fixed.allocations).toEqual((await review.preview(id, 101)).allocations);
+    await gov.changeDistributionPolicy(lead, change);
+    await award(lead, "B");
+    expect((await review.preview(id, 101)).allocations.map(a=>a.amountCents)).toEqual([51,50]);
+    expect(await review.previewClosedPeriod(id, 101, 1)).toEqual(fixed);
+  });
+
+  it("uses the pinned split across four recent closes including quiet periods and excludes later events", async () => {
+    const lead = await fixture(), id = lead.projectId;
+    await award(lead, "A");
+    await gov.closeContributionPeriod(lead, close(1, 1));
+    await gov.changeDistributionPolicy(lead, {...change, policy:{...change.policy,recentPeriods:4}});
+    await award(lead, "B");
+    await gov.closeContributionPeriod(lead, close(2, 1, 1));
+    for (const n of [3,4]) await gov.closeContributionPeriod(lead, close(n, 0, 1));
+    await award(lead, "C");
+    await gov.closeContributionPeriod(lead, {...close(5, 1, 1), revenueStatus:"revenue"});
+    await gov.changeDistributionPolicy(lead,{expectedRevision:1,policy:{mode:"lifetime"},reason:"Restore"});
+    await award(lead, "D");
+    await gov.closeContributionPeriod(lead, close(6, 1, 2));
+    await award(lead, "E");
+    const result = await review.previewClosedPeriod(id, 10001, 5);
+    expect(result).toMatchObject({mode:"split", policyRevision:1, period:5, label:"Period 5", revenueStatus:"revenue",
+      recentFrom:2, historicalThrough:1, historicalCents:4000, recentCents:6001, allocatedCents:10001,
+      fallback:null, hypothetical:true, fundingVerified:false, creditsConsumed:false, paymentObligationsCreated:0});
+    expect(result.allocations).toMatchObject([
+      {displayName:"A",historicalCents:4000,recentCents:0,amountUsd:"40.00"},
+      {displayName:"B",historicalCents:0,recentCents:3001,amountUsd:"30.01"},
+      {displayName:"C",historicalCents:0,recentCents:3000,amountUsd:"30.00"},
+    ]);
+    expect((await review.preview(id, 10001)).allocations).toHaveLength(5);
+    expect(await gov.getDistributionState(lead)).toMatchObject({nextPeriod:7,pendingEvents:1});
+    for (const table of ["funding_events","distribution_periods","distribution_obligations","live_pilot_approvals"])
+      expect((await pool.query("SELECT 1 FROM openpayables."+table+" WHERE project_id=$1",[id])).rowCount).toBe(0);
+  });
+
+  it("counts empty no-revenue closes and cancels only reversals inside the cutoff", async () => {
+    const lead = await fixture(), id = lead.projectId;
+    await gov.changeDistributionPolicy(lead, change);
+    const original = await award(lead,"A");
+    await gov.closeContributionPeriod(lead, close(1, 1, 1));
+    for (const n of [2,3]) await gov.closeContributionPeriod(lead, close(n, 0, 1));
+    await store.reverseAward(original.id,"Correction","operator");
+    await award(lead,"B");
+    await gov.closeContributionPeriod(lead, close(4, 2, 1));
+    expect(await review.previewClosedPeriod(id, 1, 3)).toMatchObject({fallback:"no-recent",
+      revenueStatus:"no_revenue", allocations:[{displayName:"A",amountCents:1}]});
+    expect(await review.previewClosedPeriod(id, 1, 4)).toMatchObject({fallback:"no-history",
+      allocations:[{displayName:"B",amountCents:1}]});
+  });
+
+  it("rejects missing, foreign, invalid and credit-free periods without substituting lifetime", async () => {
+    const lead = await fixture(), other = await fixture(), id = lead.projectId;
+    await gov.closeContributionPeriod(lead, close(1, 0));
+    await award(other,"B");
+    await award(lead,"A");
+    await expect(review.previewClosedPeriod(id, 100, 1)).rejects.toThrow(/positive safe total/);
+    await expect(review.previewClosedPeriod(other.projectId, 100, 1)).rejects.toThrow(/not found/);
+    await expect(review.previewClosedPeriod(id, 100, 2)).rejects.toThrow(/not found/);
+    await expect(review.previewClosedPeriod(id, 0, 1)).rejects.toThrow(/pool/);
+    for (const n of [0, -1, 1.5, 2147483648])
+      await expect(review.previewClosedPeriod(id, 100, n)).rejects.toThrow(/period number/);
+  });
+
+  it("routes CLI previews explicitly and rejects malformed selectors", async () => {
+    const lead = await fixture();
+    await gov.changeDistributionPolicy(lead, change);
+    await award(lead,"A");
+    await gov.closeContributionPeriod(lead, close(1, 1, 1));
+    const cli = (...args:string[]) => spawnSync(process.execPath,
+      ["--import","tsx","src/cli/index.ts","distribution","preview",lead.projectId,"99",...args],
+      { encoding:"utf8", env:{...process.env, OPENPAYABLES_DATABASE_URL:url}, timeout:10000 });
+    const current = cli(), closed = cli("--period","1");
+    expect(current.status).toBe(0);
+    expect(JSON.parse(current.stdout)).toEqual(await review.preview(lead.projectId,99));
+    expect(closed.status).toBe(0);
+    expect(JSON.parse(closed.stdout)).toMatchObject({mode:"split",period:1,allocatedCents:99});
+    const bad = cli("--period","1e0");
+    expect(bad.status).toBe(1);
+    expect(bad.stderr).toContain("Expected --period");
+  }, 35000);
 });

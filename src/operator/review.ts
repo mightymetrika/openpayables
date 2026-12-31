@@ -2,6 +2,7 @@
  * No GitHub credentials, Stripe credentials, funds or payment obligations are written here.
  */
 import type { Pool, PoolClient } from "pg";
+import { previewDistribution } from "../core/distribution-policy.js";
 import { allocateCents } from "../core/allocation.js";
 import type { CreditBalance } from "../core/credits.js";
 import { positiveGitHubId } from "../github/approval.js";
@@ -152,6 +153,51 @@ export class OpenPayablesContributorReview {
     const hasMore = rows.rows.length > limit;
     return { projectId, offset, pending, hasMore, nextOffset: hasMore ? offset + limit : null,
       note: "Unapproved evidence only. Enroll a GitHub user, optionally verify identity via Device Flow, then use github approve. Evidence is not automatically scored or paid." };
+  }
+
+  /** One statement reads the pinned revision and all closed memberships through the cutoff. */
+  async previewClosedPeriod(project: string, cents: number, period: number) {
+    const projectId = required(project, "project ID");
+    if (!Number.isInteger(period) || period < 1 || period > 2147483647) {
+      throw new Error("Expected a positive contribution period number");
+    }
+    if (!Number.isSafeInteger(cents) || cents <= 0) {
+      throw new Error("Preview pool must be a positive safe integer of USD cents");
+    }
+    const { rows } = await this.pool.query(
+      `SELECT p.label, p.revenue_status, p.policy_revision, r.mode, r.historical_bps, r.recent_periods,
+              m.period, e.id, e.contributor_id, e.points_delta, e.reversal_of, c.display_name
+       FROM openpayables.contribution_periods p
+       JOIN openpayables.distribution_policy_revisions r
+         ON r.project_id=p.project_id AND r.revision=p.policy_revision
+       LEFT JOIN openpayables.contribution_period_events m
+         ON m.project_id=p.project_id AND m.period<=p.period
+       LEFT JOIN openpayables.credit_events e ON e.project_id=m.project_id AND e.id=m.event_id
+       LEFT JOIN openpayables.contributors c ON c.id=e.contributor_id
+       WHERE p.project_id=$1 AND p.period=$2`, [projectId, period],
+    );
+    const cutoff = rows[0];
+    if (!cutoff) throw new Error("Closed contribution period not found for project");
+    const names = new Map<string, string>();
+    const events = rows.filter(row => row.period !== null).map(row => {
+      names.set(row.contributor_id, row.display_name);
+      return { projectId, period: row.period, id: row.id, contributorId: row.contributor_id,
+        pointsDelta: row.points_delta, reversalOf: row.reversal_of };
+    });
+    const preview = previewDistribution({ projectId, poolCents: cents, period, events,
+      policy: cutoff.mode === "lifetime" ? { mode: "lifetime" } :
+        { mode: cutoff.mode, historicalBps: cutoff.historical_bps, recentPeriods: cutoff.recent_periods },
+    });
+    const allocations = preview.allocations.map(share => ({ ...share,
+      displayName: names.get(share.contributorId) ?? "",
+      amountUsd: (BigInt(share.amountCents) / 100n).toString() + "." + String(share.amountCents % 100).padStart(2, "0"),
+    }));
+    return { ...preview, label: cutoff.label as string, revenueStatus: cutoff.revenue_status as string,
+      policyRevision: Number(cutoff.policy_revision), currency: "usd", hypotheticalPoolCents: cents,
+      allocations, allocatedCents: allocations.reduce((sum, a) => sum + a.amountCents, 0),
+      fundingVerified: false, creditsConsumed: false, paymentObligationsCreated: 0,
+      note: "Hypothetical closed-period allocation only. Approval still uses current lifetime credits. No funds reserved or payment promised.",
+    };
   }
 
   async preview(project: string, cents: number) {

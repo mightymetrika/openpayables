@@ -1,3 +1,22 @@
+# 2026-12-30 — Alpha.8 Implementation 03 · Operator preview candidate
+
+Read [AGENTS.md](AGENTS.md) and [the preview guide](docs/DISTRIBUTION_POLICIES.md).
+Development checkpoint bebac042a935d7a35c380bc37d12587d291f07e6 combined
+01a and 02. Windows passed 283 tests, 21 local migrations and 5,454 arithmetic
+comparisons. The synchronized checkout was clean.
+
+The existing preview still reads current lifetime credits. Optional --period N
+uses one SELECT for the closed period, pinned revision and complete eligible
+ledger, then calls the shared allocation engine. No schema, UI, payment,
+deployment, release or adopter changes. Approval still uses lifetime credits.
+
+Linux isolated PostgreSQL passed 288 tests across 37 files, lint and both builds.
+Windows 03 verification remains pending. Review evidence before any checkpoint.
+Before a future approval integration, agree on immutable input snapshots and
+stale-preview handling. No authority to change financial execution is implied.
+
+---
+
 # 2026-12-30 — Alpha.8 Implementation 02 · Local TEST candidate
 
 Read [AGENTS.md](AGENTS.md) and [the period rules](docs/DISTRIBUTION_POLICIES.md).

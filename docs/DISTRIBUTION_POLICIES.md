@@ -94,3 +94,33 @@ Use zero for expectedEvents if no awards or reversals are pending. Both revenue 
 A close includes all previously unassigned credit events visible to the close statement. It counts events, not net points. Membership is the cutoff record. An award committed later goes into the next period even if its transaction began earlier. A later reversal references the original award without changing its closed membership. Review pre-existing credits before the first close. They remain unassigned on migration and would all enter period 1 on the first close. There is no historical backfill in this increment.
 
 The policy active at close applies to that whole period. Simultaneous lead writes serialize per project. A changed count or stale ordinal/revision aborts the close. Re-read state and history after uncertain outcomes. Never automatically advance the ordinal to retry. Use READ COMMITTED. The current financial CLI and approved payment snapshots remain independent of these records.
+
+## Implementation 03 · Operator preview
+
+Use the trusted operator CLI with a dedicated database. The second command requires
+migration 021 and read access to the policy revisions, contribution periods and
+membership tables in addition to credits and contributor names.
+
+```sh
+npm run cli -- distribution preview example-project 100000
+npm run cli -- distribution preview example-project 100000 --period 10
+```
+
+The first command keeps the existing current lifetime calculation, including
+unassigned credits. The second previews a hypothetical $1,000 pool at the end
+of closed contribution period 10. Supply the one-based number, not a payment
+ID or label. Use the same project ID for both commands.
+
+The selected close determines the policy revision. With 40% historical and
+four recent periods, periods 1–6 share $400 and 7–10 share $600 when both
+windows have points. The output includes window boundaries, points, cents,
+fallback, contributor amounts and the reconciled total. Lifetime revisions
+apply all eligible points through the cutoff. Names reflect current display
+names. Later awards, reversals and policy edits do not change earlier amounts.
+
+A no-revenue period counts even if empty. Its preview is a what-if calculation.
+Missing periods and cutoffs without positive credits fail. There is no automatic
+switch to current balances. Only a positive integer pool in cents is accepted.
+No close, funding check, approval, reservation, obligation or transfer occurs.
+**Approval still uses current lifetime balances.** A period preview cannot
+authorize or determine a payment.

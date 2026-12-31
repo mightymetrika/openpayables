@@ -46,6 +46,7 @@ const HELP = `OpenPayables technical preview — operator-owned Stripe TEST only
   fund recheck <project-id>                             (recheck TEST receipts across same platform)
   fund status <project-id>
   distribution preview <project-id> <usd-cents>       (hypothetical, read-only; no funding or payouts)
+  distribution preview <project-id> <usd-cents> --period <number>  (closed contribution period and pinned policy, preview only)
   distribution create <project-id> <period-label> <cents>       (manual TEST/prefunded pool)
   distribution create-revenue <project-id> <period-label> <gross-cents> <fee-cents> <cost-cents> <reserve-cents> <share-bps> <policy-ref> <receipt-ref>
   distribution approve <period-uuid>
@@ -247,6 +248,14 @@ async function main() {
       case "fund status":
         required(args, 1); result = await finance.fundingStatus(args[0]!); break;
       case "distribution preview":
+        if (args.length > 2) {
+          required(args, 4);
+          if (args[2] !== "--period" || !/^[1-9][0-9]*$/.test(args[3]!)) {
+            throw new Error("Expected --period followed by a positive contribution period number");
+          }
+          result = await review.previewClosedPeriod(args[0]!, Number(args[1]), Number(args[3]));
+          break;
+        }
         required(args, 2);
         result = await review.preview(args[0]!, Number(args[1]));
         break;
