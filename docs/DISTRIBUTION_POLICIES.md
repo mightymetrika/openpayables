@@ -93,7 +93,7 @@ Use zero for expectedEvents if no awards or reversals are pending. Both revenue 
 
 A close includes all previously unassigned credit events visible to the close statement. It counts events, not net points. Membership is the cutoff record. An award committed later goes into the next period even if its transaction began earlier. A later reversal references the original award without changing its closed membership. Review pre-existing credits before the first close. They remain unassigned on migration and would all enter period 1 on the first close. There is no historical backfill in this increment.
 
-The policy active at close applies to that whole period. Simultaneous lead writes serialize per project. A changed count or stale ordinal/revision aborts the close. Re-read state and history after uncertain outcomes. Never automatically advance the ordinal to retry. Use READ COMMITTED. The current financial CLI and approved payment snapshots remain independent of these records.
+The policy active at close applies to that whole period. Simultaneous lead writes serialize per project. A changed count or stale ordinal/revision aborts the close. Re-read state and history after uncertain outcomes. Never automatically advance the ordinal to retry. Use READ COMMITTED. Through Implementation 02, the financial CLI and approved payment snapshots remained independent of these records.
 
 ## Implementation 03 · Operator preview
 
@@ -122,5 +122,49 @@ A no-revenue period counts even if empty. Its preview is a what-if calculation.
 Missing periods and cutoffs without positive credits fail. There is no automatic
 switch to current balances. Only a positive integer pool in cents is accepted.
 No close, funding check, approval, reservation, obligation or transfer occurs.
-**Approval still uses current lifetime balances.** A period preview cannot
-authorize or determine a payment.
+A hypothetical preview cannot authorize a payment. Use a draft review below for TEST approval.
+
+## Implementation 04 · Review and approve a TEST distribution
+
+Apply 022 after 021 on isolated TEST. Use the existing trusted operator
+environment. The financial draft UUID identifies the pool. The one-based
+contribution period identifies the credit cutoff. A financial label never
+selects credits. No additional role grants are required for the local owner.
+
+For example, review an existing TEST draft against closed contribution
+period 10. Substitute the draft UUID and use the returned fingerprint only
+after checking the pool, revision, windows, fallback and each allocation.
+
+```sh
+npm run cli -- distribution review DRAFT_UUID --period 10
+npm run cli -- distribution approve DRAFT_UUID --review FINGERPRINT --period 10
+npm run cli -- distribution show DRAFT_UUID
+```
+
+The review command reads the draft and ledger without reserving funds.
+The fingerprint compares inputs. It grants no permissions and attests no
+funds. Approval requires the existing operator identity and funding checks.
+The transaction locks the project and draft, recalculates from stored data
+and compares the fingerprint before writing any allocation. A different
+draft, label, amount, cutoff, eligible event set or applicable policy requires
+another review. Never reuse the fingerprint on another draft.
+
+- Omit both period selectors to review and approve current lifetime credits,
+  including pending awards and reversals. The original one-argument approval
+  still works on lifetime projects and computes directly at approval time.
+  It does not compare against an earlier preview.
+- An active split policy requires an explicit closed-period review. The
+  revision at the selected close governs, even when a later policy is active.
+  Later closes and unassigned events do not alter a historical calculation.
+- A no-revenue close advances the lookback and remains available for simulation.
+  Only a revenue close can serve as the explicit approval cutoff. Marking a
+  close as revenue supplies no funding. Each draft has its own funding checks.
+  The cutoff is not a unique payment reference. Separate drafts may use it.
+
+The trusted operator can inspect `period.approval_basis` via `distribution show`.
+This stores the version, draft, credit inputs, applicable policy, full allocation
+and review fingerprint. Split records retain both budgets and window points.
+Amounts and positive obligations reconcile before approval. Zero-cent rows stay
+in the snapshot without an obligation. Positive obligations start held. No
+transfer runs. Earlier approvals retain their original rows and a null basis.
+If an outcome is uncertain, inspect the same draft before any further action.

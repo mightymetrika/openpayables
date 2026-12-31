@@ -1,3 +1,5 @@
+import { OpenPayablesFinance } from "../src/storage/postgres/finance.js";
+import type { DraftReview } from "../src/storage/postgres/distribution.js";
 import { spawnSync } from "node:child_process";
 import { OpenPayablesContributorReview } from "../src/operator/review.js";
 import { randomUUID } from "node:crypto";
@@ -247,4 +249,163 @@ describe.skipIf(!url)("distribution policies and independent contribution period
     expect(bad.status).toBe(1);
     expect(bad.stderr).toContain("Expected --period");
   }, 35000);
+
+  describe("TEST draft review and immutable approval", () => {
+    const finance = new OpenPayablesFinance(pool);
+    const approve = (id: string, input: DraftReview) => finance.approvePeriod(id, "operator", undefined, input);
+    async function split(cents = 101) {
+      const lead = await fixture(), id = lead.projectId;
+      const original = await award(lead, "A");
+      await gov.changeDistributionPolicy(lead, change);
+      await gov.closeContributionPeriod(lead, close(1, 1, 1));
+      await gov.closeContributionPeriod(lead, close(2, 0, 1));
+      await award(lead, "B");
+      await gov.closeContributionPeriod(lead, {...close(3, 1, 1), revenueStatus:"revenue"});
+      const draft = await finance.createPeriod(id, "TEST", cents, "operator");
+      return { lead, id, original, draftId: String(draft.id), cents };
+    }
+    const fund = (id: string, cents: number) => finance.addFunding(id, cents, randomUUID(), "operator");
+
+    it("matches the closed preview, freezes the ledger and ignores later work and policy edits", async () => {
+      const { lead, id, original, draftId } = await split();
+      const preview = await review.previewClosedPeriod(id, 101, 3);
+      const input = await finance.reviewPeriod(draftId, 3);
+      expect(input).toMatchObject({ policyRevision:1, historicalThrough:1, recentFrom:2,
+        historicalBps:4000, recentPeriods:2, historicalPoints:8, recentPoints:8, fallback:null });
+      expect(input.events).toHaveLength(2);
+      expect(preview.allocations).toMatchObject(input.allocations);
+      expect((await finance.showPeriod(draftId)).snapshot).toEqual([]);
+      await fund(id, 101);
+      await store.reverseAward(original.id, "later", "operator");
+      await gov.changeDistributionPolicy(lead,{expectedRevision:1,policy:{mode:"lifetime"},reason:"Restore"});
+      await gov.closeContributionPeriod(lead, close(4, 1, 2));
+      const approved = await approve(draftId, input);
+      expect(approved.allocations).toEqual(input.allocations);
+      await award(lead, "C");
+      const result = await finance.showPeriod(draftId);
+      expect(result.period.approval_basis).toEqual(input);
+      expect(result.obligations.map(x=>[x.amountCents,x.status])).toEqual([[40,"held"],[61,"held"]]);
+      expect(result.snapshot.map(x=>x.amountCents)).toEqual([40,61]);
+      expect((await finance.fundingStatus(id)).reservedCents).toBe(101);
+    });
+
+    it("requires review for split, refuses quiet and foreign cutoffs, and retains funding checks", async () => {
+      const { id, draftId } = await split();
+      const input = await finance.reviewPeriod(draftId, 3);
+      await expect(approve(draftId, input)).rejects.toThrow(/Insufficient/);
+      await fund(id, 101);
+      await expect(finance.approvePeriod(draftId, "operator")).rejects.toThrow(/closed contribution/);
+      await expect(finance.reviewPeriod(draftId, 2)).rejects.toThrow(/No-revenue/);
+      await expect(approve(draftId, {...input, period:1})).rejects.toThrow(/No-revenue/);
+      await expect(approve(draftId, {...input, fingerprint:""})).rejects.toThrow(/fingerprint/);
+      const other = await fixture();
+      const foreign = await finance.createPeriod(other.projectId,"foreign",101,"operator");
+      await expect(finance.reviewPeriod(foreign.id, 3)).rejects.toThrow(/not found/);
+      expect(await finance.showPeriod(draftId)).toMatchObject({period:{status:"draft",approval_basis:null},
+        snapshot:[],obligations:[]});
+      expect((await finance.fundingStatus(id)).reservedCents).toBe(0);
+    });
+
+    it("rejects a changed pool, a substituted draft and a substituted cutoff", async () => {
+      const { id, draftId, lead } = await split();
+      await fund(id, 1000);
+      const input = await finance.reviewPeriod(draftId, 3);
+      const other = await finance.createPeriod(id, "other", 101, "operator");
+      await expect(approve(other.id, input)).rejects.toThrow(/Stale/);
+      await gov.closeContributionPeriod(lead, {...close(4, 0, 1),revenueStatus:"revenue"});
+      await expect(approve(draftId, {...input, period:4})).rejects.toThrow(/Stale/);
+      await pool.query("UPDATE openpayables.distribution_periods SET amount_cents=102 WHERE id=$1",[draftId]);
+      await expect(approve(draftId, input)).rejects.toThrow(/Stale/);
+      expect((await finance.fundingStatus(id)).reservedCents).toBe(0);
+    });
+
+    it("invalidates lifetime reviews even when an award and reversal leave balances unchanged", async () => {
+      const lead = await fixture(), id = lead.projectId;
+      await award(lead,"A");
+      await fund(id, 100);
+      const draft = await finance.createPeriod(id,"lifetime",100,"operator");
+      const input = await finance.reviewPeriod(draft.id);
+      const extra = await award(lead,"B");
+      await store.reverseAward(extra.id,"withdrawn","operator");
+      const fresh = await finance.reviewPeriod(draft.id);
+      expect(fresh.allocations).toEqual(input.allocations);
+      await expect(approve(draft.id,input)).rejects.toThrow(/Stale/);
+      await gov.changeDistributionPolicy(lead,change);
+      await gov.changeDistributionPolicy(lead,{expectedRevision:1,policy:{mode:"lifetime"},reason:"Restore"});
+      await expect(approve(draft.id,fresh)).rejects.toThrow(/Stale/);
+      const current = await finance.reviewPeriod(draft.id);
+      await approve(draft.id,current);
+      expect((await finance.showPeriod(draft.id)).period.approval_basis).toEqual(current);
+    });
+
+    it("serializes concurrent approval and retains zero-cent rows without creating extra obligations", async () => {
+      const { id, draftId } = await split(1);
+      await fund(id, 10);
+      const input = await finance.reviewPeriod(draftId, 3);
+      const attempts = await Promise.allSettled([approve(draftId,input),approve(draftId,input)]);
+      expect(attempts.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+      await expect(approve(draftId,input)).rejects.toThrow(/already approved/);
+      const result = await finance.showPeriod(draftId);
+      expect(result.snapshot.map(x=>x.amountCents)).toEqual([0,1]);
+      expect(result.obligations).toMatchObject([{contributorId:id+"B",amountCents:1,status:"held"}]);
+      expect((await finance.fundingStatus(id)).reservedCents).toBe(1);
+    });
+
+    it("seals approved amounts, inputs and snapshot membership in PostgreSQL", async () => {
+      const { id, draftId } = await split();
+      await fund(id, 101);
+      const input = await finance.reviewPeriod(draftId,3);
+      await approve(draftId,input);
+      for (const sql of [
+        "UPDATE openpayables.distribution_periods SET approval_basis=NULL WHERE id=$1",
+        "UPDATE openpayables.distribution_periods SET status='draft' WHERE id=$1",
+        "UPDATE openpayables.distribution_periods SET amount_cents=1 WHERE id=$1",
+        "DELETE FROM openpayables.distribution_periods WHERE id=$1",
+        "DELETE FROM openpayables.distribution_snapshot WHERE period_id=$1",
+        "INSERT INTO openpayables.distribution_snapshot VALUES($1,'extra',1,0)",
+      ]) await expect(pool.query(sql,[draftId])).rejects.toThrow(/immutable/);
+      expect((await finance.showPeriod(draftId)).period.approval_basis).toEqual(input);
+    });
+
+    it("rolls back a failed final approval and rejects unbalanced direct transitions", async () => {
+      const { id, draftId } = await split();
+      const input = await finance.reviewPeriod(draftId,3);
+      await fund(id,101);
+      await expect(finance.approvePeriod(draftId," ",undefined,input)).rejects.toThrow(/nonblank/);
+      await expect(pool.query(`UPDATE openpayables.distribution_periods SET status='approved',
+        approved_by='operator',approved_at=now(),approval_basis=$2 WHERE id=$1`,[draftId,input])).rejects.toThrow(/reconcile/);
+      expect(await finance.showPeriod(draftId)).toMatchObject({period:{status:"draft"},snapshot:[],obligations:[]});
+    });
+
+    it("preserves revenue pool evidence and stores fallback for a one-window close", async () => {
+      const lead = await fixture(), id = lead.projectId;
+      await gov.changeDistributionPolicy(lead,change);
+      await award(lead,"A");
+      await gov.closeContributionPeriod(lead,{...close(1,1,1),revenueStatus:"revenue"});
+      const draft = await finance.createRevenuePeriod(id,"revenue",{grossReceiptsCents:1000,feeCents:100,
+        costCents:100,reserveCents:0,contributorShareBasisPoints:5000},"policy","receipt","operator");
+      await fund(id,400);
+      const input = await finance.reviewPeriod(draft.id,1);
+      await approve(draft.id,input);
+      expect(await finance.showPeriod(draft.id)).toMatchObject({revenueBasis:{poolCents:400},
+        period:{approval_basis:{fallback:"no-history",historicalCents:0,recentCents:400}}});
+    });
+
+    it("routes CLI draft review and explicit TEST approval without a payment attempt", async () => {
+      const { id, draftId } = await split();
+      await fund(id,101);
+      const cli = (command:string,...args:string[]) => spawnSync(process.execPath,
+        ["--import","tsx","src/cli/index.ts","distribution",command,draftId,...args],
+        {encoding:"utf8",env:{...process.env,OPENPAYABLES_DATABASE_URL:url,OPENPAYABLES_OPERATOR_ID:"operator"},
+          timeout:15000});
+      const read = cli("review","--period","3");
+      expect(read.status).toBe(0);
+      const {fingerprint} = JSON.parse(read.stdout);
+      const result = cli("approve","--review",fingerprint,"--period","3");
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout).allocations.map((x:{amountCents:number})=>x.amountCents)).toEqual([40,61]);
+      expect((await pool.query(`SELECT 1 FROM openpayables.payment_attempts a
+        JOIN openpayables.distribution_obligations o ON o.id=a.obligation_id WHERE o.period_id=$1`,[draftId])).rowCount).toBe(0);
+    }, 35000);
+  });
 });

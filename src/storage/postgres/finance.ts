@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { allocateCents } from "../../core/allocation.js";
+import { reviewDraft, type DraftReview } from "./distribution.js";
 import { calculateRevenuePool, type RevenuePoolInputs } from "../../core/pool.js";
 import type { PaymentProvider, ProviderTransfer, TransferInstruction, TestFundingProvider, TestTopupReceipt, TestTopupObservation, TestConnectedPayoutProvider, TestPayoutStatus, TestPayoutTraceProvider } from "../../payments/provider.js";
 
@@ -398,10 +398,23 @@ export class OpenPayablesFinance {
       evidenceKind: "operator_attested_revenue" } };
   }
 
+  /** Read only. Review a specific TEST draft without attesting or reserving funds. */
+  async reviewPeriod(periodId: string, period?: number) {
+    const result = await this.pool.query("SELECT * FROM openpayables.distribution_periods WHERE id=$1", [periodId]);
+    if (result.rowCount !== 1) throw new Error("Distribution period not found");
+    return reviewDraft(this.pool, result.rows[0], period);
+  }
+
   async approvePeriod(
     periodId: string, operator: string,
     provider?: TestFundingProvider & Pick<PaymentProvider, "platformAccountId">,
+    review?: DraftReview,
   ) {
+    const expected = review?.fingerprint;
+    const cutoff = review?.period;
+    if (review !== undefined && (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected))) {
+      throw new Error("Expected a draft review fingerprint");
+    }
     const preflightPlatform = await this.verifiedPlatformForPeriod(periodId);
     if (preflightPlatform) {
       if (!provider) throw new Error("Verified Stripe TEST funding requires a provider recheck before approval");
@@ -411,10 +424,12 @@ export class OpenPayablesFinance {
       // Serialize all fund reservations for a project. Concurrent approvals cannot oversubscribe.
       const periodResult = await db.query("SELECT * FROM openpayables.distribution_periods WHERE id=$1", [periodId]);
       if (periodResult.rowCount !== 1) throw new Error("Distribution period not found");
-      const period = periodResult.rows[0];
-      await db.query("SELECT id FROM openpayables.projects WHERE id=$1 FOR UPDATE", [period.project_id]);
+      const projectId = periodResult.rows[0].project_id;
+      await db.query("SELECT id FROM openpayables.projects WHERE id=$1 FOR UPDATE", [projectId]);
       const locked = await db.query("SELECT * FROM openpayables.distribution_periods WHERE id=$1 FOR UPDATE", [periodId]);
-      if (locked.rows[0].status !== "draft") throw new Error("Distribution period already approved");
+      const period = locked.rows[0];
+      if (!period || period.project_id !== projectId) throw new Error("Distribution draft changed");
+      if (period.status !== "draft") throw new Error("Distribution period already approved");
       const platformRows = await db.query(
         `SELECT DISTINCT stripe_platform_account_id FROM openpayables.funding_events
          WHERE project_id=$1 AND evidence_kind='stripe_test_topup'`, [period.project_id],
@@ -443,15 +458,11 @@ export class OpenPayablesFinance {
         }
       }
 
-      const balances = await db.query(
-        `SELECT contributor_id, SUM(points_delta)::BIGINT AS points
-         FROM openpayables.credit_events WHERE project_id=$1
-         GROUP BY contributor_id HAVING SUM(points_delta)>0 ORDER BY contributor_id`,
-        [period.project_id],
-      );
-      const allocations = allocateCents(safeNumber(period.amount_cents), balances.rows.map((row) => ({
-        contributorId: String(row.contributor_id), points: safeNumber(row.points),
-      })));
+      const basis = await reviewDraft(db, period, cutoff);
+      if (expected !== undefined && expected !== basis.fingerprint) {
+        throw new Error("Stale distribution review. Review this draft again");
+      }
+      const allocations = basis.allocations;
       for (const x of allocations) {
         await db.query(
           `INSERT INTO openpayables.distribution_snapshot(period_id,contributor_id,points,amount_cents)
@@ -468,8 +479,8 @@ export class OpenPayablesFinance {
         }
       }
       await db.query(`UPDATE openpayables.distribution_periods
-        SET status='approved',approved_by=$2,approved_at=now() WHERE id=$1`,
-      [periodId, nonblank(operator, "operator")]);
+        SET status='approved',approved_by=$2,approved_at=now(),approval_basis=$3 WHERE id=$1`,
+      [periodId, nonblank(operator, "operator"), basis]);
       return { periodId, projectId: period.project_id, amountCents: safeNumber(period.amount_cents), allocations };
     });
   }

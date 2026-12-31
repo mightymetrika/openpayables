@@ -1,3 +1,23 @@
+# 2026-12-30 — Alpha.8 Implementation 04 · Local TEST approval candidate
+
+Read [AGENTS.md](AGENTS.md) and the [review and approval guide](docs/DISTRIBUTION_POLICIES.md).
+Base 0ea6f01c4d4f332e384ee4bbacf7849561b84af9 passed 288 Windows tests,
+5,454 comparisons and 21 migrations. The synchronized checkout was clean.
+
+Migration 022 seals the TEST approval basis and the existing snapshot rows.
+The new draft review binds the pool and ledger to one financial draft. An
+explicit closed period uses its pinned policy. The current lifetime route
+remains available on lifetime projects. No-revenue closes still contribute
+to lookback and cannot anchor a paid approval. Inspect distribution show
+after an uncertain result. Never retry by creating a replacement draft.
+
+Linux isolated TEST passed 297 tests across 37 files, lint and both builds.
+Windows 04 validation is pending. Review evidence before any checkpoint.
+No hosted migration, publication, adopter, UI, LIVE or payment execution
+change. Keep the evidence, installer and rehearsal fixtures outside Git.
+
+---
+
 # 2026-12-30 — Alpha.8 Implementation 03 · Operator preview candidate
 
 Read [AGENTS.md](AGENTS.md) and [the preview guide](docs/DISTRIBUTION_POLICIES.md).

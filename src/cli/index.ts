@@ -49,7 +49,9 @@ const HELP = `OpenPayables technical preview — operator-owned Stripe TEST only
   distribution preview <project-id> <usd-cents> --period <number>  (closed contribution period and pinned policy, preview only)
   distribution create <project-id> <period-label> <cents>       (manual TEST/prefunded pool)
   distribution create-revenue <project-id> <period-label> <gross-cents> <fee-cents> <cost-cents> <reserve-cents> <share-bps> <policy-ref> <receipt-ref>
-  distribution approve <period-uuid>
+  distribution review <period-uuid> [--period <number>]    (read-only TEST draft and fingerprint)
+  distribution approve <period-uuid>                      (current lifetime only)
+  distribution approve <period-uuid> --review <fingerprint> [--period <number>]
   distribution show <period-uuid>
   stripe account create <project-id> <contributor-id> <email>
   stripe onboarding link <stripe-account-id> <refresh-url> <return-url>
@@ -75,6 +77,18 @@ function operator(): string {
   const value = process.env.OPENPAYABLES_OPERATOR_ID?.trim();
   if (!value) throw new Error("Set OPENPAYABLES_OPERATOR_ID before performing write operations");
   return value;
+}
+
+function optionalPeriod(args: string[], count: number) {
+  if (args.length === count) {
+    required(args, count);
+    return undefined;
+  }
+  required(args, count + 2);
+  if (args[count] !== "--period" || !/^[1-9][0-9]*$/.test(args[count + 1]!)) {
+    throw new Error("Expected --period followed by a positive contribution period number");
+  }
+  return Number(args[count + 1]);
 }
 
 async function main() {
@@ -247,18 +261,12 @@ async function main() {
         required(args, 1); result = await finance.recheckProjectTestFunding(args[0]!, new StripeTestClient(), operator()); break;
       case "fund status":
         required(args, 1); result = await finance.fundingStatus(args[0]!); break;
-      case "distribution preview":
-        if (args.length > 2) {
-          required(args, 4);
-          if (args[2] !== "--period" || !/^[1-9][0-9]*$/.test(args[3]!)) {
-            throw new Error("Expected --period followed by a positive contribution period number");
-          }
-          result = await review.previewClosedPeriod(args[0]!, Number(args[1]), Number(args[3]));
-          break;
-        }
-        required(args, 2);
-        result = await review.preview(args[0]!, Number(args[1]));
+      case "distribution preview": {
+        const period = optionalPeriod(args, 2);
+        result = period === undefined ? await review.preview(args[0]!, Number(args[1])) :
+          await review.previewClosedPeriod(args[0]!, Number(args[1]), period);
         break;
+      }
       case "distribution create":
         required(args, 3); result = await finance.createPeriod(args[0]!, args[1]!, Number(args[2]), operator()); break;
       case "distribution create-revenue":
@@ -269,11 +277,17 @@ async function main() {
           contributorShareBasisPoints: Number(args[6]),
         }, args[7]!, args[8]!, operator());
         break;
-      case "distribution approve":
-        required(args, 1);
-        result = await finance.approvePeriod(args[0]!, operator(),
-          (await finance.verifiedPlatformForPeriod(args[0]!)) ? new StripeTestClient() : undefined);
+      case "distribution review":
+        result = await finance.reviewPeriod(args[0]!, optionalPeriod(args, 1));
         break;
+      case "distribution approve": {
+        if (args.length > 1 && args[1] !== "--review") throw new Error("Expected --review and fingerprint");
+        const period = optionalPeriod(args, args.length > 1 ? 3 : 1);
+        result = await finance.approvePeriod(args[0]!, operator(),
+          (await finance.verifiedPlatformForPeriod(args[0]!)) ? new StripeTestClient() : undefined,
+          args.length > 1 ? { fingerprint: args[2]!, period } : undefined);
+        break;
+      }
       case "distribution show":
         required(args, 1); result = await finance.showPeriod(args[0]!); break;
       case "stripe balance":
