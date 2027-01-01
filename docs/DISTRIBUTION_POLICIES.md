@@ -168,3 +168,33 @@ Amounts and positive obligations reconcile before approval. Zero-cent rows stay
 in the snapshot without an obligation. Positive obligations start held. No
 transfer runs. Earlier approvals retain their original rows and a null basis.
 If an outcome is uncertain, inspect the same draft before any further action.
+
+## Implementation 05 · Local TEST management
+
+The contribution reference application mounts `DistributionManagement` from
+`openpayables/react` after project scoring. The host supplies the data and
+actions from `openpayables/browser`. Only its project lead session also has
+the matching operator scope. Resolve both scopes on the server. Never use
+browser input to select a project, actor or account.
+
+- **Project distribution settings** keep lifetime as the default. Saving a
+  change requires a reason and the current revision. Each closed period keeps
+  its own policy.
+- **Contribution periods** show the open ordinal, unreversed new awards and
+  net points. Reversals of earlier work can make the net negative. Confirmation
+  checks the ordinal, revision and complete event count, including reversals.
+  A close without revenue still advances the window and creates no obligation.
+- **Distribution review** accepts a USD pool and a revenue-bearing cutoff,
+  or current balances under lifetime. Search and paging affect visible rows
+  only. Review writes nothing. Approval creates the draft, rechecks funding
+  and the complete calculation, and seals the snapshot in one transaction.
+  Positive shares become held TEST obligations. No transfer is requested.
+
+Each review has its own ID. Replaying an approved ID cannot reserve twice.
+A new review is a separate potential distribution, even at the same cutoff.
+After an uncertain response, refresh and reconcile history before starting
+another review. History loads saved amounts by ID on demand. Names come
+from current membership. Older snapshots without a basis have no revision.
+The reference app loads summaries and pages each requested allocation in
+the browser. It seeds a synthetic $2,500 TEST attestation in each new project.
+It supplies no Stripe provider and cannot approve provider-dependent funding.

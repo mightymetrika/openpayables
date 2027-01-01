@@ -1,3 +1,23 @@
+# 2026-12-31 — Alpha.8 Implementation 05 · Local TEST candidate
+
+Read [AGENTS.md](AGENTS.md) and [distribution policies](docs/DISTRIBUTION_POLICIES.md).
+The Windows checkout synchronized cleanly to Implementation 04 on development
+at 4a381cb0112a9453d33e4c98486704ad7ad7fa30.
+
+Preview 06 is the design baseline. The contribution workflow now uses three
+collapsible lead sections after scoring. Closure stays aggregate-only. Review
+and saved history use the shared paginated list. The host supplies trusted
+scopes. Review is read-only and approval uses the existing TEST transaction.
+Lifetime remains the default. No payment execution, CSS, schema or dependency
+changes. Keep previews and installer evidence outside the repository.
+
+Isolated Linux TEST used 22 migrations, 301 tests and a temporary reference
+build with installed dependencies. Chromium exercised 500 contributors,
+including a filtered approval and reconciliation of all 50 pages against
+history at a $1,000.01 pool. The offline npm cache lacked React metadata,
+so fresh consumer installation remains unverified. Windows validation is
+pending. No publication, hosted operation or adopter change authorized.
+
 # 2026-12-30 — Alpha.8 Implementation 04 · Local TEST approval candidate
 
 Read [AGENTS.md](AGENTS.md) and the [review and approval guide](docs/DISTRIBUTION_POLICIES.md).

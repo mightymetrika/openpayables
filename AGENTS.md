@@ -23,6 +23,34 @@ and decisions. Only current authorization permits action.
   Retain focused regression tests in the repository. Preserve existing examples
   and supported product previews. Never commit secrets or private ledger data.
 
+## UI discipline
+
+Apply these rules to previews and production UI alike.
+
+- Use the café test. When every surface gives instructions, people stop
+  reading. Start with clear labels, values and actions. Leave out unsolicited
+  examples, sample calculations, tutorials, repeated headings and explanations
+  of what a control does. Keep reference material in documentation.
+- Before displaying data, identify the decision or action it supports at
+  that step. Omit data that serves no purpose there. Avoid asking users to
+  review completed work again. For example, show totals at period closure
+  and individual amounts during distribution review.
+- For each new line of UI copy, identify the decision, risk or recovery step
+  that would be unclear without it. Remove the line if there is none. Show
+  essential guidance only when relevant, beside the affected control. Preserve
+  accessible names, actionable errors and material financial consequences.
+- Design for realistic data volumes. A small fixture never justifies an
+  unbounded list. Summarize large collections and offer searchable, paginated
+  details on demand. Keep demonstration data and tutorials out of product UI.
+  Test with hundreds of records at desktop and narrow widths. Verify that
+  filtering and paging leave full-set totals and action scope intact.
+- Name the existing screen and components being followed. Reuse them first.
+  When a new component or type has a concrete shared use, put it in the
+  existing shared UI or type layer. Avoid speculative abstractions.
+- Before making a design change beyond the agreed task, briefly describe the
+  problem, smallest proposed change and maintenance cost. Wait for agreement.
+  Review added copy, CSS and components alongside the before-and-after views.
+
 ## Financial and project boundaries
 
 - Keep evidence review, scoring, governance, allocation, funding and payment

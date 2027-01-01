@@ -57,3 +57,8 @@ export interface ProjectApprovalPolicy {
 }
 export interface ApprovalPolicyInput { mode: ApprovalPolicy; expectedRevision: number; reason: string }
 export interface AwardCancellation { cancelledBy: string; reason: string; cancelledAt: string }
+
+export type { DistributionPolicy } from "../core/distribution-policy.js";
+export type {
+  DistributionPanel, DistributionResult, DistributionReview, DistributionActions,
+} from "./distribution.js";

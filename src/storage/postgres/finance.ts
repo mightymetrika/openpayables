@@ -410,22 +410,42 @@ export class OpenPayablesFinance {
     provider?: TestFundingProvider & Pick<PaymentProvider, "platformAccountId">,
     review?: DraftReview,
   ) {
+    return this.approveTestDraft(periodId, operator, provider, review);
+  }
+
+  /** An interactive review is read-only. Materialize its draft only inside final approval. */
+  async approveReviewedPool(projectId: string, operator: string, input: import("../../browser/index.js").DistributionReview) {
+    if (!input?.fingerprint) throw new Error("Expected a draft review fingerprint");
+    return this.approveTestDraft(input.id, operator, undefined, input,
+      { projectId, cents: positiveCents(input.poolCents) });
+  }
+
+  private async approveTestDraft(periodId: string, operator: string,
+    provider: (TestFundingProvider & Pick<PaymentProvider, "platformAccountId">) | undefined,
+    review?: DraftReview, fresh?: { projectId: string; cents: number },
+  ) {
     const expected = review?.fingerprint;
     const cutoff = review?.period;
     if (review !== undefined && (typeof expected !== "string" || !/^[a-f0-9]{64}$/.test(expected))) {
       throw new Error("Expected a draft review fingerprint");
     }
-    const preflightPlatform = await this.verifiedPlatformForPeriod(periodId);
+    const preflightPlatform = fresh ? await this.verifiedPlatformForProject(fresh.projectId) :
+      await this.verifiedPlatformForPeriod(periodId);
     if (preflightPlatform) {
       if (!provider) throw new Error("Verified Stripe TEST funding requires a provider recheck before approval");
       await this.recheckPlatformTestReceipts(preflightPlatform, provider, operator);
     }
     return this.transaction(async (db) => {
       // Serialize all fund reservations for a project. Concurrent approvals cannot oversubscribe.
-      const periodResult = await db.query("SELECT * FROM openpayables.distribution_periods WHERE id=$1", [periodId]);
-      if (periodResult.rowCount !== 1) throw new Error("Distribution period not found");
-      const projectId = periodResult.rows[0].project_id;
+      const projectId = fresh?.projectId ?? (await db.query(
+        "SELECT project_id FROM openpayables.distribution_periods WHERE id=$1", [periodId],
+      )).rows[0]?.project_id;
+      if (!projectId) throw new Error("Distribution period not found");
       await db.query("SELECT id FROM openpayables.projects WHERE id=$1 FOR UPDATE", [projectId]);
+      if (fresh) {
+        await db.query(`INSERT INTO openpayables.distribution_periods(id,project_id,label,amount_cents,created_by)
+          VALUES($1,$2,$3,$4,$5)`, [periodId, projectId, "Review " + periodId, fresh.cents, operator]);
+      }
       const locked = await db.query("SELECT * FROM openpayables.distribution_periods WHERE id=$1 FOR UPDATE", [periodId]);
       const period = locked.rows[0];
       if (!period || period.project_id !== projectId) throw new Error("Distribution draft changed");

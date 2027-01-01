@@ -206,3 +206,5 @@ export function ProjectScoringSettings({policy,categories,onChangePolicy,classNa
     {onChangePolicy&&<ScoringChangeForm key={policy.revision} policy={policy} categories={categories} onChangePolicy={onChangePolicy}/>}<h3>Scoring policy history</h3>{policy.history.length===0?<p>No explicit scoring changes recorded.</p>:<ol>{policy.history.map(c=><li key={c.revision}><strong>Revision {c.revision} — {c.mode==="default"?"Default":c.mode==="formula"?"Mathematical expression":"Custom table"}</strong><p>{c.reason} ({c.changedBy}, <time dateTime={c.changedAt}>{c.changedAt}</time>)</p>{c.formula?<><p>Expression: <code>{c.formula.expression}</code></p><p>{c.formula.inputs.map(d=>`${d.name}: ${d.min}–${d.max}`).join(", ")||"No additional inputs"}</p></>:<p>Default: {c.defaultPoints.small} / {c.defaultPoints.medium} / {c.defaultPoints.large}</p>}{Object.entries(c.categoryPoints).map(([code,row])=><p key={code}>{code}: {row.small} / {row.medium} / {row.large}</p>)}</li>)}</ol>}
   </section>;
 }
+
+export { DistributionManagement } from "./distribution.js";

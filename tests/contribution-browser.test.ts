@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { AWARD_POINTS, FORMULA_ENGINE, defaultScoringConfig } from "../src/browser/index.js";
-import { ContributionSubmissionForm, ContributionReviewQueue, ContributorDashboard, GovernancePanel, ProjectGovernanceSettings, ProjectScoringSettings } from "../src/react/index.js";
+import { DistributionManagement, ContributionSubmissionForm, ContributionReviewQueue, ContributorDashboard, GovernancePanel, ProjectGovernanceSettings, ProjectScoringSettings } from "../src/react/index.js";
 describe("browser-only contribution toolkit",()=>{
   it("exports the original rubric and browser-only bundles",async()=>{
     expect(AWARD_POINTS).toEqual({small:1,medium:3,large:8});
@@ -58,4 +58,17 @@ describe("browser-only contribution toolkit",()=>{
     const queue=renderToStaticMarkup(createElement(ContributionReviewQueue,{submissions:[s],scoringPolicy:policy,onDecision:async()=>{}}));expect(queue).toContain("Formula inputs");expect(queue).toContain("effort (1 to 10)");expect(queue).not.toContain("medium — 3 points");
   });
 
+  it("keeps closure aggregate-only at scale and starts with management sections collapsed",()=>{
+    const current={policy:{mode:"lifetime" as const},revision:0,reason:"Default"};
+    const unused=async()=>{throw new Error("Unexpected action")};
+    const html=renderToStaticMarkup(createElement(DistributionManagement,{
+      data:{current,policies:[current],nextPeriod:10,pendingEvents:500,approvedCount:500,
+        pendingPoints:1250,periods:[],availableCents:250000,history:[]},
+      actions:{change:unused,close:unused,review:unused,approve:unused,history:unused}
+    }));
+    expect(html.match(/<details>/g)).toHaveLength(5);
+    expect(html).toContain("Approved contributions: 500");
+    expect(html).toContain("Total points: 1,250");
+    expect(html).not.toMatch(/<details open|type="search"|Previous|Next|Blair|Casey|Demo/);
+  });
 });

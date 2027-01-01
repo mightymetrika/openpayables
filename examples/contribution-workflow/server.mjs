@@ -26,6 +26,8 @@ invoke(["project","join",projectId,contributorId]);
 invoke(["contributor","create",voterId,"Synthetic Bob"]);
 invoke(["project","join",projectId,voterId]);
 invoke(["credit","award",projectId,voterId,"development","large","reference","seed-bob","contributor","Synthetic voting eligibility"]);
+// Synthetic local TEST attestation only. The browser cannot attest or send funds.
+invoke(["fund","add",projectId,"250000","reference-"+projectId]);
 const voter={role:"contributor",projectId,contributorId:voterId};
 const voterToken=randomBytes(32).toString("hex");
 const contributor={role:"contributor",projectId,contributorId};
@@ -64,7 +66,22 @@ const server=createServer(async(req,res)=>{
       const ids=[...new Set(submissions.map(s=>s.contributorId))];
       const existingCreditsByContributor=Object.fromEntries(await Promise.all(ids.map(async id=>[id,(await reader.contributorView(scope.projectId,id)).recentCredits])));
       const [proposals,reservedSubmissionIds,policy,scoringPolicy,categories]=await Promise.all([governance.listProposals(scope),governance.listOpenAwardSubmissionIds(scope),governance.getApprovalPolicy(scope),governance.getScoringPolicy(scope),api.listCategories(scope)]);
-      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor,proposals,reservedSubmissionIds,policy,scoringPolicy,categories,canManagePolicy});
+      const distribution=canManagePolicy ? await governance.distributionPanel(lead,scope) : undefined;
+      return json(res,200,{role:scope.role,submissions,existingCreditsByContributor,proposals,reservedSubmissionIds,policy,scoringPolicy,categories,canManagePolicy,distribution});
+    }
+    if(req.method==="POST"&&req.url.startsWith("/api/distribution/")){
+      if(!canManagePolicy||scope.role!=="operator")return json(res,403,{error:"Project lead access required"});
+      const input=await body(req);
+      switch(req.url){
+        case "/api/distribution/policy":return json(res,200,await governance.changeDistributionPolicy(lead,input));
+        case "/api/distribution/close":return json(res,200,await governance.closeContributionPeriod(lead,input));
+        case "/api/distribution/review":return json(res,200,await governance.reviewDistribution(lead,scope,input.poolCents,input.period));
+        case "/api/distribution/approve":
+          await governance.approveDistribution(lead,scope,input);
+          return json(res,200,{approved:true});
+        case "/api/distribution/history":return json(res,200,await governance.distributionHistoryEntry(lead,scope,input.id));
+        default:return json(res,404,{error:"Not found"});
+      }
     }
     if(req.method==="POST"&&["/api/policy","/api/scoring-policy","/api/cancel-award"].includes(req.url)){
       if(!canManagePolicy)return json(res,403,{error:"Project lead access required"});
@@ -98,6 +115,14 @@ const server=createServer(async(req,res)=>{
   }catch(error){
     // Never expose PostgreSQL details, secrets, or stack traces to browsers.
     const msg=error instanceof Error?error.message:"Request failed";
+    if(req.url.startsWith("/api/distribution/")){
+      const reason=/^Insufficient/.test(msg)?"Insufficient funds.":
+        /positive safe total|without positive/.test(msg)?"No eligible credits.":
+        /duplicate key.*label/.test(msg)?"Label already used.":
+        /Stale|count changed/.test(msg)?"Inputs changed. Refresh and review again.":
+        "Refresh and check the result before retrying.";
+      return json(res,400,{error:reason});
+    }
     const safe=/^(Invalid |Evidence already submitted|Submission already decided|Submission not found|Contributor not found|Collective proposal|Submission requires collective|Vote not permitted|Cannot open a vote|Proposal not found|Approval policy|Scoring policy|Scoring award|Project not found)/.test(msg)?msg:"Request failed; verify the submission or review input.";
     if(!res.headersSent)json(res,400,{error:safe});else res.end();
   }
@@ -178,6 +203,25 @@ if(process.argv.includes("--smoke")){
     assert.equal((await request(voterToken,"/api/vote","POST",{proposalId:formulaVote.id,choice:"yes"})).status,200);
     assert.equal((await request(operatorToken,"/api/finalize","POST",{proposalId:formulaVote.id})).status,200);
     const formulaFinalView=await(await request(contributorToken,"/api/view")).json();assert.equal(formulaFinalView.data.points,78);assert.equal(formulaFinalView.data.submissions.find(s=>s.id===sixth.id).decision.scoringInputs.effort,6);
+    const distribution="/api/distribution/";
+    for(const token of [operatorToken,contributorToken]){
+      assert.equal((await (await request(token,"/api/view")).json()).distribution,undefined);
+      for(const action of ["policy","close","review","approve","history"])
+        assert.equal((await request(token,distribution+action,"POST",{})).status,403);
+    }
+    const panel=(await (await request(leadToken,"/api/view")).json()).distribution;
+    const post=(action,data)=>request(leadToken,distribution+action,"POST",data);
+    assert.equal((await post("policy",{expectedRevision:0,policy:{mode:"split",historicalBps:4000,recentPeriods:4},reason:"TEST"})).status,200);
+    const closing={expectedRevision:1,expectedPeriod:1,expectedEvents:panel.pendingEvents,label:"One",revenueStatus:"revenue"};
+    assert.equal((await post("close",closing)).status,200);
+    assert.equal((await post("close",closing)).status,400);
+    const reviewed=await (await post("review",{poolCents:101,period:1,projectId:"forged"})).json();
+    assert.equal(reviewed.result.poolCents,101);
+    assert.equal((await post("approve",{...reviewed.ticket,poolCents:102})).status,400);
+    assert.equal((await post("approve",reviewed.ticket)).status,200);
+    assert.equal((await post("approve",reviewed.ticket)).status,400);
+    assert.deepEqual(await (await post("history",{id:reviewed.ticket.id})).json(),reviewed.result);
+    console.log("Installed package HTTP distribution review PASS.");
     console.log("Installed package HTTP formula scoring PASS (lead scope, exhaustive validation, inputs, frozen vote across policy change).");
     console.log("Installed package HTTP policy transitions PASS (lead scope, mandatory vote, fallback, audited cancellation, direct recovery).");
   }finally{await close();}

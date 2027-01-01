@@ -1,4 +1,9 @@
 /** Trusted host-server API: scopes must be resolved by the adopting server. */
+import { randomUUID } from "node:crypto";
+import { OpenPayablesFinance } from "../storage/postgres/finance.js";
+import { reviewDraft } from "../storage/postgres/distribution.js";
+import type { DistributionPanel, DistributionResult, DistributionReview } from "../browser/index.js";
+import type { MoneyAllocation } from "../core/allocation.js";
 import { validateDistributionPolicy, type DistributionPolicy } from "../core/distribution-policy.js";
 import type { PoolClient } from "pg";
 import { createPool } from "../storage/postgres/connection.js";
@@ -45,6 +50,9 @@ function closedPeriod(row: Record<string, unknown>) {
         closedAt: date(row.closed_at), eventCount: Number(row.event_count) };
 }
 
+type DistributionResultInput = Awaited<ReturnType<typeof reviewDraft>> |
+    {mode:"lifetime"; policyRevision:null; poolCents:number; allocations:MoneyAllocation[]};
+
 export class OpenPayablesGovernance {
     private readonly pool;
     constructor(connectionString: string) { this.pool = createPool(connectionString); }
@@ -75,13 +83,92 @@ export class OpenPayablesGovernance {
         const { p } = lead(scope);
         const { rows } = await this.pool.query(
             `SELECT r.*,
-              (SELECT coalesce(max(period),0)+1 FROM openpayables.contribution_periods WHERE project_id=$1) AS next_period,
-              (SELECT count(*) FROM openpayables.credit_events e WHERE e.project_id=$1 AND NOT EXISTS
-                (SELECT FROM openpayables.contribution_period_events m WHERE m.event_id=e.id)) AS pending
-             FROM openpayables.distribution_policy_revisions r WHERE project_id=$1 ORDER BY revision DESC LIMIT 1`, [p]);
+              (SELECT coalesce(max(period),0)+1 FROM openpayables.contribution_periods WHERE project_id=$1) AS next_period, counts.*
+             FROM openpayables.distribution_policy_revisions r
+             CROSS JOIN (SELECT count(*) AS pending,coalesce(sum(e.points_delta),0) AS points,
+                count(*) FILTER (WHERE e.points_delta>0 AND NOT EXISTS
+                  (SELECT FROM openpayables.credit_events rev WHERE rev.reversal_of=e.id)) AS awards
+               FROM openpayables.credit_events e WHERE e.project_id=$1 AND NOT EXISTS
+                (SELECT FROM openpayables.contribution_period_events m WHERE m.event_id=e.id)) counts
+             WHERE r.project_id=$1 ORDER BY revision DESC LIMIT 1`, [p]);
         if (!rows.length) throw new Error("Project not found");
         return { current: distributionRevision(rows[0]), nextPeriod: Number(rows[0].next_period),
-            pendingEvents: Number(rows[0].pending) };
+            pendingEvents: Number(rows[0].pending), approvedCount:Number(rows[0].awards), pendingPoints:Number(rows[0].points) };
+    }
+
+    private distributionActor(scope: ProjectLeadScope, operator: OperatorScope) {
+        const identity = lead(scope);
+        if (operator?.role !== "operator" || operator.projectId !== identity.p || operator.operatorId !== identity.actor)
+            throw new Error("Matching operator authorization required");
+        return identity;
+    }
+
+    async distributionPanel(scope: ProjectLeadScope, operator: OperatorScope): Promise<DistributionPanel> {
+        const { p } = this.distributionActor(scope, operator);
+        const [state, revisions, periods, history, funding] = await Promise.all([
+            this.getDistributionState(scope),
+            this.pool.query("SELECT * FROM openpayables.distribution_policy_revisions WHERE project_id=$1 ORDER BY revision DESC", [p]),
+            this.pool.query(`SELECT c.period,c.label,c.policy_revision,c.revenue_status,coalesce(sum(e.points_delta),0) AS points
+                FROM openpayables.contribution_periods c
+                LEFT JOIN openpayables.contribution_period_events m USING(project_id,period)
+                LEFT JOIN openpayables.credit_events e ON e.project_id=c.project_id AND e.id=m.event_id
+                WHERE c.project_id=$1 GROUP BY c.project_id,c.period ORDER BY c.period DESC`, [p]),
+            this.pool.query(`SELECT d.id,d.label,d.amount_cents,d.approval_basis->>'policyRevision' AS revision,
+                d.approval_basis->>'source' AS source,d.approval_basis->>'label' AS cutoff,
+                CASE WHEN bool_and(o.status='held') THEN 'Held' ELSE 'Approved' END AS state
+                FROM openpayables.distribution_periods d
+                LEFT JOIN openpayables.distribution_obligations o ON o.period_id=d.id
+                WHERE d.project_id=$1 AND d.status='approved' GROUP BY d.id ORDER BY d.approved_at DESC,d.id`, [p]),
+            new OpenPayablesFinance(this.pool).fundingStatus(p),
+        ]);
+        return { ...state, availableCents: funding.remainingCents, policies: revisions.rows.map(distributionRevision),
+            periods: periods.rows.map(x => ({ period:x.period, label:x.label, policyRevision:x.policy_revision,
+                revenueStatus:x.revenue_status, points:Number(x.points) })),
+            history: history.rows.map(x => ({ id:x.id, label:x.cutoff ?? (x.source==="current"?"Current lifetime":x.label),
+                poolCents:Number(x.amount_cents), revision:x.revision===null?null:Number(x.revision), status:x.state })),
+        };
+    }
+
+    private async namedDistribution(p: string, basis: DistributionResultInput): Promise<DistributionResult> {
+        const { rows } = await this.pool.query(`SELECT c.id,c.display_name FROM openpayables.project_contributors pc
+            JOIN openpayables.contributors c ON c.id=pc.contributor_id WHERE pc.project_id=$1`, [p]);
+        const names = new Map<string,string>(rows.map(row => [row.id,row.display_name]));
+        const named = <T extends MoneyAllocation>(a:T) => ({...a, displayName:names.get(a.contributorId) ?? a.contributorId});
+        const shared = { poolCents:basis.poolCents, policyRevision:basis.policyRevision,
+            totalPoints:basis.allocations.reduce((sum,a)=>sum+a.points,0) };
+        if (basis.mode==="lifetime") return {...shared,mode:"lifetime",allocations:basis.allocations.map(named)};
+        return {...shared,mode:"split",historicalBps:basis.historicalBps,recentPeriods:basis.recentPeriods,
+            historicalThrough:basis.historicalThrough,recentFrom:basis.recentFrom,period:basis.period,
+            historicalCents:basis.historicalCents,recentCents:basis.recentCents,fallback:basis.fallback,
+            allocations:basis.allocations.map(named)};
+    }
+
+    async reviewDistribution(scope: ProjectLeadScope, operator: OperatorScope, poolCents: number, period?: number) {
+        const { p } = this.distributionActor(scope, operator);
+        if (!Number.isSafeInteger(poolCents) || poolCents <= 0) throw new Error("Invalid pool amount");
+        const id = randomUUID();
+        const basis = await reviewDraft(this.pool, { project_id:p, id, label:"Review "+id,
+            amount_cents:String(poolCents), status:"draft" }, period);
+        return { ticket:{id, poolCents, period, fingerprint:basis.fingerprint}, result:await this.namedDistribution(p,basis) };
+    }
+
+    async approveDistribution(scope: ProjectLeadScope, operator: OperatorScope, ticket: DistributionReview) {
+        const { p, actor } = this.distributionActor(scope, operator);
+        if (!ticket || typeof ticket.id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(ticket.id))
+            throw new Error("Invalid review ID");
+        await new OpenPayablesFinance(this.pool).approveReviewedPool(p,actor,ticket);
+    }
+
+    async distributionHistoryEntry(scope: ProjectLeadScope, operator: OperatorScope, id: string) {
+        const { p } = this.distributionActor(scope, operator);
+        const { rows } = await this.pool.query(`SELECT approval_basis,amount_cents FROM openpayables.distribution_periods
+            WHERE id=$1 AND project_id=$2 AND status='approved'`, [id,p]);
+        if (!rows.length) throw new Error("Distribution not found");
+        if (rows[0].approval_basis) return this.namedDistribution(p,rows[0].approval_basis);
+        const old = await this.pool.query(`SELECT contributor_id,points,amount_cents FROM openpayables.distribution_snapshot
+            WHERE period_id=$1 ORDER BY contributor_id`, [id]);
+        return this.namedDistribution(p,{mode:"lifetime",policyRevision:null,poolCents:Number(rows[0].amount_cents),
+            allocations:old.rows.map(x=>({contributorId:x.contributor_id,points:Number(x.points),amountCents:Number(x.amount_cents)}))});
     }
 
     async listDistributionPolicies(scope: ProjectLeadScope, offset = 0) {

@@ -408,4 +408,64 @@ describe.skipIf(!url)("distribution policies and independent contribution period
         JOIN openpayables.distribution_obligations o ON o.id=a.obligation_id WHERE o.period_id=$1`,[draftId])).rowCount).toBe(0);
     }, 35000);
   });
+
+  const operatorFor = (lead: ProjectLeadScope) => ({
+    role:"operator" as const, projectId:lead.projectId, operatorId:lead.leadId,
+  });
+  it("limits distribution management to the same lead and operator and summarizes net work", async () => {
+    const l=await fixture(), other=await fixture(), op=operatorFor(l);
+    await expect(gov.distributionPanel(l,operatorFor(other))).rejects.toThrow(/authorization/);
+    await expect(gov.reviewDistribution(l,{...op,operatorId:"different"},101)).rejects.toThrow(/authorization/);
+    const a=await award(l,"A");
+    await award(l,"B");
+    await store.reverseAward(a.id,"Correction","operator");
+    const panel=await gov.distributionPanel(l,op);
+    expect(panel).toMatchObject({pendingEvents:3,approvedCount:1,pendingPoints:8,availableCents:0,history:[]});
+    expect(JSON.stringify(panel)).not.toContain(a.id);
+    await gov.closeContributionPeriod(l,close(1,3));
+    await expect(gov.reviewDistribution(l,op,101,1)).rejects.toThrow(/No-revenue/);
+    expect(await gov.distributionPanel(l,op)).toMatchObject({approvedCount:0,pendingPoints:0,
+      periods:[{period:1,points:8,revenueStatus:"no_revenue"}],history:[]});
+  });
+
+  it("keeps reviews read-only and rolls back changed amounts, projects and stale lifetime reviews", async () => {
+    const l=await fixture(), other=await fixture(), op=operatorFor(l);
+    for (const scope of [l,other]) {
+      await award(scope,"A");
+      await new OpenPayablesFinance(pool).addFunding(scope.projectId,500,randomUUID(),"operator");
+    }
+    const {ticket,result}=await gov.reviewDistribution(l,op,101);
+    const rows=async()=> (await pool.query("SELECT id FROM openpayables.distribution_periods WHERE id=$1",[ticket.id])).rowCount;
+    expect(await rows()).toBe(0);
+    expect(result).toMatchObject({mode:"lifetime",allocations:[{displayName:"A",amountCents:101}]});
+    expect(result).not.toHaveProperty("events");
+    await expect(gov.approveDistribution(other,operatorFor(other),ticket)).rejects.toThrow(/Stale/);
+    await expect(gov.approveDistribution(l,op,{...ticket,poolCents:102})).rejects.toThrow(/Stale/);
+    await award(l,"B");
+    await expect(gov.approveDistribution(l,op,ticket)).rejects.toThrow(/Stale/);
+    await gov.changeDistributionPolicy(l,change);
+    await expect(gov.approveDistribution(l,op,ticket)).rejects.toThrow(/closed contribution/);
+    expect(await rows()).toBe(0);
+    expect((await gov.distributionPanel(l,op)).availableCents).toBe(500);
+  });
+
+  it("reserves one reviewed pool under concurrent approval and reloads the frozen split", async () => {
+    const l=await fixture(), other=await fixture(), op=operatorFor(l);
+    await new OpenPayablesFinance(pool).addFunding(l.projectId,500,randomUUID(),"operator");
+    await award(l,"A");
+    await gov.closeContributionPeriod(l,close(1,1));
+    await gov.closeContributionPeriod(l,close(2,0));
+    await gov.changeDistributionPolicy(l,change);
+    await award(l,"B");
+    await gov.closeContributionPeriod(l,{...close(3,1,1),revenueStatus:"revenue"});
+    const {ticket,result}=await gov.reviewDistribution(l,op,101,3);
+    expect(result).toMatchObject({mode:"split",historicalCents:40,recentCents:61,totalPoints:16});
+    const attempts=await Promise.allSettled([gov.approveDistribution(l,op,ticket),gov.approveDistribution(l,op,ticket)]);
+    expect(attempts.filter(x=>x.status==="fulfilled")).toHaveLength(1);
+    await award(l,"C");
+    expect(await gov.distributionPanel(l,op)).toMatchObject({availableCents:399,
+      history:[{id:ticket.id,label:"Period 3",poolCents:101,status:"Held",revision:1}]});
+    expect(await gov.distributionHistoryEntry(l,op,ticket.id)).toEqual(result);
+    await expect(gov.distributionHistoryEntry(other,operatorFor(other),ticket.id)).rejects.toThrow(/not found/);
+  });
 });
