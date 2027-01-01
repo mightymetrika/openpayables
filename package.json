@@ -1,6 +1,6 @@
 {
   "name": "openpayables",
-  "version": "0.2.0-alpha.7",
+  "version": "0.2.0-alpha.8",
   "private": true,
   "description": "Project-scoped contribution credits, governance and deterministic revenue-sharing infrastructure",
   "type": "module",
@@ -79,6 +79,7 @@
     "dist/",
     "sql/",
     "docs/TECHNICAL_PREVIEW_RELEASE.md",
+    "docs/DISTRIBUTION_POLICIES.md",
     "docs/HOSTED_LIVE_WEBHOOK.md",
     "docs/EMBEDDABLE_CONTRIBUTIONS.md",
     "docs/EMBEDDABLE_GOVERNANCE.md",

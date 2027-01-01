@@ -10,8 +10,18 @@ BEGIN
     RAISE EXCEPTION 'Expected a fresh dedicated Supabase database named postgres';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'openpayables') OR
-     (SELECT count(*) FROM openpayables.schema_migrations) <> 19 THEN
-    RAISE EXCEPTION 'Run and verify the 19 OpenPayables migrations before provisioning roles';
+     (SELECT array_agg(version::text ORDER BY version) FROM openpayables.schema_migrations)
+       IS DISTINCT FROM ARRAY[
+         '001_checkpoint_a', '002_checkpoint_b', '003_checkpoint_c2',
+         '004_checkpoint_c3', '005_checkpoint_c4', '006_checkpoint_c5',
+         '007_checkpoint_c7', '008_checkpoint_c8', '009_checkpoint_c9',
+         '010_checkpoint_c10', '011_checkpoint_c13', '012_live_pilot_approval',
+         '013_live_pilot_transfer', '014_live_pilot_payout', '015_live_webhook_observations',
+         '016_contribution_submissions', '017_collective_approval', '018_project_governance_policies',
+         '019_project_scoring_policies', '020_formula_scoring', '021_distribution_policies',
+         '022_approval_basis'
+       ]::text[] THEN
+    RAISE EXCEPTION 'Expected exactly the 22 OpenPayables migrations through 022_approval_basis';
   END IF;
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname IN ('openpayables_operator','openpayables_app_ro')) THEN
     RAISE EXCEPTION 'OpenPayables role already exists; inspect it before re-provisioning';
@@ -32,6 +42,10 @@ GRANT USAGE ON SCHEMA openpayables TO openpayables_operator, openpayables_app_ro
 -- No schema creation, DDL, TRIGGER privilege, DELETE, or migration-ledger writes.
 GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA openpayables TO openpayables_operator;
 REVOKE ALL ON openpayables.schema_migrations, openpayables.live_pilot_approvals, openpayables.live_pilot_attempts, openpayables.live_pilot_transfer_observations, openpayables.live_pilot_payout_observations FROM openpayables_operator;
+
+-- The operator reads pinned periods for TEST review. Only lead functions write them.
+REVOKE INSERT, UPDATE ON openpayables.distribution_policy_revisions,
+  openpayables.contribution_periods, openpayables.contribution_period_events FROM openpayables_operator;
 
 -- Contribution intake has a separately provisioned writer (contribution_role.sql).
 REVOKE ALL ON openpayables.contribution_submissions, openpayables.contribution_submission_decisions, openpayables.collective_award_proposals, openpayables.collective_award_cancellations, openpayables.project_approval_policies, openpayables.project_approval_policy_history, openpayables.project_scoring_policies FROM openpayables_operator;

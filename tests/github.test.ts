@@ -26,11 +26,23 @@ describe("C7 read-only GitHub discovery", () => {
     }
     expect(parseSince("2026-11-17")).toBe("2026-11-17T00:00:00.000Z");
     expect(() => parseSince("2026-02-30")).toThrow();
-    expect(() => parseSince("2027-01-01")).toThrow();
     expect(() => parseSince("2026-11-17T01:00:00Z")).toThrow();
     expect(parseMaxPages(undefined)).toBe(2);
     expect(parseMaxPages("5")).toBe(5);
     for (const value of ["0", "6", "1.5", "NaN"]) expect(() => parseMaxPages(value)).toThrow();
+  });
+
+  it("accepts a new UTC date exactly at midnight", () => {
+    const midnight = Date.parse("2027-01-01T00:00:00.000Z");
+    const clock = vi.spyOn(Date, "now").mockReturnValue(midnight - 1);
+    try {
+      expect(() => parseSince("2027-01-01")).toThrow(/future/);
+      clock.mockReturnValue(midnight);
+      expect(parseSince("2027-01-01")).toBe("2027-01-01T00:00:00.000Z");
+      expect(() => parseSince("2027-01-02")).toThrow(/future/);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("verifies a public repository with a GET request and no token disclosure", async () => {

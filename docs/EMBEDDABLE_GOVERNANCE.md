@@ -1,6 +1,6 @@
-# Embeddable governance (alpha.7)
+# Embeddable governance (alpha.8 candidate)
 
-Apply migrations 017 and 018 using the existing migrator. Existing advisory proposals, operator-managed contribution approvals, GitHub recognition and the credit ledger remain available subject to the selected project policy. No financial operations or LIVE activation are part of this release.
+Apply migrations through 022 using the existing migrator. See [distribution policies and role separation](DISTRIBUTION_POLICIES.md#restricted-database-roles) for the alpha.8 writer upgrade. Existing advisory proposals, operator-managed contribution approvals, GitHub recognition and the credit ledger remain available subject to the selected project policy. No financial operations or LIVE activation are part of this release.
 
 ## Policy
 

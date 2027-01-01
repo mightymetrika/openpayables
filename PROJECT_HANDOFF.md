@@ -1,3 +1,22 @@
+# 2027-01-01 — Alpha.8 Implementation 07 · Local TEST candidate
+
+Read [AGENTS.md](AGENTS.md) and [the candidate checklist](docs/TECHNICAL_PREVIEW_RELEASE.md).
+Base bee847dc3e0d5a601f82e2febc49fe3309259157 passed the Windows 06a installed
+consumer and six-period workflow. The 06 suite passed 300/301. Its future-date
+fixture expired, and the restricted writer lacked reversal link access.
+
+The new UTC boundary test restores the clock. Reapply the optional distribution
+grants only on authorized upgrade. The writer can read the reversal link.
+Fresh operator grants allow reads of the three policy and period tables without
+direct writes. Existing roles need separate review. Package metadata and the
+guide target unpublished alpha.8. No UI, runtime, dependency or migration change.
+
+Offline checks covered four date rollovers, 5,454 allocation comparisons, a
+six-period reversal, package metadata, guide inclusion in a partial build and
+the 22 migration names. Full Windows regression, rollback-only privilege probes
+and an independent installed consumer run are pending. No hosted acceptance,
+release publication or adopter changes are part of this checkpoint.
+
 # 2026-12-31 — Alpha.8 Implementation 05 · Local TEST candidate
 
 Read [AGENTS.md](AGENTS.md) and [distribution policies](docs/DISTRIBUTION_POLICIES.md).

@@ -1,6 +1,6 @@
 # Supabase PostgreSQL deployment — optional OpenPayables host
 
-**Status (2026-11-22):** Hosted development/TEST compatibility **accepted** on one Mightymetrika-owned dedicated Supabase project: local 139/139 tests, all 11 existing migrations, TLS `verify-full`, restricted operator and application-reader roles, session/transaction pooler connectivity and one synthetic TEST smoke passed. At the hosted acceptance checkpoint, `0.2.0-alpha.3` was **uncommitted/unpublished**; Git history records any subsequent development commit and a separate release review is required. Published `v0.2.0-alpha.2` was unchanged. This guide describes an **optional deployment method** for each operator's dedicated PostgreSQL project, not a centralized Mightymetrika database for unrelated operators. The acceptance does not establish production hardening or LIVE payment eligibility.
+**Historical acceptance (2026-11-22, before alpha.8):** Hosted development/TEST compatibility **accepted** on one Mightymetrika-owned dedicated Supabase project: local 139/139 tests, all 11 existing migrations, TLS `verify-full`, restricted operator and application-reader roles, session/transaction pooler connectivity and one synthetic TEST smoke passed. At the hosted acceptance checkpoint, `0.2.0-alpha.3` was **uncommitted/unpublished**; Git history records any subsequent development commit and a separate release review is required. Published `v0.2.0-alpha.2` was unchanged. This guide describes an **optional deployment method** for each operator's dedicated PostgreSQL project, not a centralized Mightymetrika database for unrelated operators. The acceptance does not establish production hardening or LIVE payment eligibility.
 
 ## Deployment decision
 
@@ -20,7 +20,7 @@ References: https://supabase.com/docs/guides/database/connecting-to-postgres ; h
 
 ## Step 2 — apply the **existing** OpenPayables migrations
 
-Use the **existing OpenPayables migrator**, not the Supabase CLI and not the BlindStats migrations. It creates the `openpayables` schema and tracks the exact eleven existing migration versions in `openpayables.schema_migrations`. A separate local PostgreSQL database named `openpayables` continues to work without changes.
+Use the **existing OpenPayables migrator**, not the Supabase CLI and not the BlindStats migrations. It creates the `openpayables` schema and tracks the 22 migration versions through 022_approval_basis in `openpayables.schema_migrations`. A separate local PostgreSQL database named `openpayables` continues to work without changes.
 
 In a private PowerShell 5.1 session, set `OPENPAYABLES_DATABASE_URL` to the copied **Supabase admin** connection string (TLS verified, target database `/postgres`). Avoid recording credentials in command history; source them from a local ignored secrets file or a password-manager-backed session. Confirm host/project and credential role **before** executing migrations. This step changes the dedicated Supabase project, not any local or BlindStats database.
 
@@ -37,16 +37,26 @@ Use `psql` with the same admin connection string to check:
 
 ```sql
 SELECT version FROM openpayables.schema_migrations ORDER BY version;
--- Exactly 11 version rows through 011_checkpoint_c13.
+-- Exactly 22 version rows through 022_approval_basis.
 ```
 
 The migrations create normal tables, triggers, constraints, and a PL/pgSQL function; they do not request PostgreSQL superuser powers, install extensions, invoke Stripe, or alter Supabase Auth objects. Supabase restricts superuser access, which should not be needed for these statements.
 
 ## Step 3 — provision two restricted SQL logins
 
-Run the tracked `sql/deployment/supabase_roles.sql` using `psql -X -f` as **the Supabase database administrator**, in the same dedicated project. This is a separate *deployment setup script*, **not** a numbered OpenPayables schema migration. The script fails if either role already exists or the current 18 migrations are absent; inspect rather than rerun it on partial success.
+Run the tracked `sql/deployment/supabase_roles.sql` using `psql -X -f` as **the Supabase database administrator**, in the same dedicated project. This is a separate *deployment setup script*, **not** a numbered OpenPayables schema migration. The script fails if either role already exists or the migration list differs from the 22 expected versions; inspect rather than rerun it on partial success.
 
-- `openpayables_operator`: trusted operator runtime with SELECT, INSERT and UPDATE on OpenPayables tables, but no DELETE, schema CREATE, role management, or schema migration ledger edits. Keep these credentials out of BlindStats.
+For an **existing installation**, skip fresh role creation and the password prompts below. After an authorized upgrade, verify the [restricted database roles](DISTRIBUTION_POLICIES.md#restricted-database-roles). Existing operator grants on older tables do not automatically cover new tables. For an operator provisioned before 021, the incremental read grant is
+
+```sql
+GRANT SELECT ON openpayables.distribution_policy_revisions,
+  openpayables.contribution_periods, openpayables.contribution_period_events
+  TO openpayables_operator;
+```
+
+For an existing opt-in contribution writer, reapply the updated distribution grants after the earlier governance and scoring grants. Check effective access including inherited permissions. No application reader changes are required.
+
+- `openpayables_operator`: trusted operator runtime with SELECT, INSERT and UPDATE on permitted operational tables and read-only access to the three new distribution policy and period tables, but no DELETE, schema CREATE, role management, or schema migration ledger edits. Keep these credentials out of BlindStats.
 - `openpayables_app_ro`: project-operator's application read-only login with only the 15 explicitly required relations/columns, a default read-only transaction, and no funding table access or schema CREATE. This is the **only** database login BlindStats should receive.
 - The Supabase `postgres` admin connection runs migrations and role provisioning but must **never** be placed in an application or Vercel environment.
 

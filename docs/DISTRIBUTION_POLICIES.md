@@ -68,7 +68,7 @@ Before connecting TEST approval, version lead settings, define period-close and 
 
 ## Implementation 02 · Lead settings and closed periods
 
-Apply 021 after 020 on the dedicated TEST database. The migration initializes every project with immutable lifetime revision 0. It leaves all awards and financial snapshots untouched. New projects start the same way. For a restricted deployment the optional SQL file in sql/deployment/distribution_role_grants.sql only grants reads of the new tables and execution of the two write functions to the trusted contribution writer. Review effective grants separately. Keep that login on the host server. As with scoring, the host authenticates the project lead and derives projectId and leadId from trusted state. A role string sent by a browser cannot authorize any operation.
+Apply 021 after 020 on the dedicated TEST database. The migration initializes every project with immutable lifetime revision 0. It leaves all awards and financial snapshots untouched. New projects start the same way. For a restricted deployment the optional SQL file in sql/deployment/distribution_role_grants.sql grants reads of the new tables and the credit reversal link, plus execution of the two write functions to the trusted contribution writer. Review effective grants separately. Keep that login on the host server. As with scoring, the host authenticates the project lead and derives projectId and leadId from trusted state. A role string sent by a browser cannot authorize any operation.
 
 The server API is part of OpenPayablesGovernance. All five methods require ProjectLeadScope.
 
@@ -198,3 +198,11 @@ from current membership. Older snapshots without a basis have no revision.
 The reference app loads summaries and pages each requested allocation in
 the browser. It seeds a synthetic $2,500 TEST attestation in each new project.
 It supplies no Stripe provider and cannot approve provider-dependent funding.
+
+## Restricted database roles
+
+After migration 022, apply or reapply `sql/deployment/distribution_role_grants.sql` for an authorized contribution writer with the earlier grants. The open-period count needs `SELECT (reversal_of)` on credit events to exclude reversed awards. No extra write or funding access is required.
+
+Use the writer for lead settings and closure. The combined panel, review and approval also need a trusted operator service with project funding and snapshot access. Use the operator connection only after verifying both roles for the same project and actor. Keep the reference application's owner login confined to local TEST.
+
+An operator provisioned before 021 needs SELECT on `openpayables.distribution_policy_revisions`, `openpayables.contribution_periods` and `openpayables.contribution_period_events`. Verify access to `distribution_periods.approval_basis` for TEST approval. Leave direct period and policy writes disabled. Keep the application reader's column grants unchanged.

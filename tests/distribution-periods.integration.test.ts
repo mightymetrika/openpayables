@@ -139,6 +139,8 @@ describe.skipIf(!url)("distribution policies and independent contribution period
        a.username!=="postgres" || a.search || a.hash || admin===url || admin===process.env.OPENPAYABLES_DATABASE_URL)
       throw new Error("Expected separate local TEST administrator");
     const l=await fixture(), role="period_test_"+randomUUID().replaceAll("-","");
+    const original=await award(l,"A");
+    await store.reverseAward(original.id,"Correction","operator");
     const grants=(await readFile("sql/deployment/distribution_role_grants.sql","utf8"))
       .replace(/^\\set.*$|^BEGIN;|^COMMIT;/gm,"").replaceAll("openpayables_contribution_writer",role);
     const adminPool=new Pool({connectionString:admin}),db=await adminPool.connect();
@@ -151,11 +153,27 @@ describe.skipIf(!url)("distribution policies and independent contribution period
       const canCall=async()=> (await db.query(`SELECT has_function_privilege($1,oid,'EXECUTE') AS ok
         FROM pg_proc WHERE pronamespace='openpayables'::regnamespace AND proname IN ('change_distribution_policy','close_contribution_period')`,[role])).rows;
       expect(await canCall()).toEqual([{ok:false},{ok:false}]);
+      // The base writer already has these three columns, but no reversal link.
+      await db.query("GRANT SELECT (id,project_id,points_delta) ON openpayables.credit_events TO "+role);
+      const canReadReversals=async()=> (await db.query(
+        "SELECT has_column_privilege($1,'openpayables.credit_events','reversal_of','SELECT') AS ok",[role])).rows[0].ok;
+      expect(await canReadReversals()).toBe(false);
       await db.query(grants);
+      expect(await canReadReversals()).toBe(true);
       expect(await canCall()).toEqual([{ok:true},{ok:true}]);
       await db.query("SET LOCAL ROLE "+role);
+      const active=await db.query(`SELECT count(*)::int AS awards FROM openpayables.credit_events e
+        WHERE e.project_id=$1 AND e.points_delta>0 AND NOT EXISTS
+        (SELECT FROM openpayables.credit_events rev WHERE rev.reversal_of=e.id)`,[l.projectId]);
+      expect(active.rows[0].awards).toBe(0);
+      expect((await db.query(`SELECT
+        has_table_privilege(current_user,'openpayables.credit_events','SELECT') AS whole_ledger,
+        has_column_privilege(current_user,'openpayables.credit_events','reversal_of','INSERT') AS insert_link,
+        has_table_privilege(current_user,'openpayables.funding_events','SELECT') AS funds,
+        has_table_privilege(current_user,'openpayables.distribution_obligations','SELECT') AS obligations`)).rows[0])
+        .toEqual({whole_ledger:false,insert_link:false,funds:false,obligations:false});
       await db.query("SELECT * FROM openpayables.change_distribution_policy($1,'lead',0,'split',4000,4,'pilot')",[l.projectId]);
-      await db.query("SELECT * FROM openpayables.close_contribution_period($1,'lead',1,1,'quiet','no_revenue',0)",[l.projectId]);
+      await db.query("SELECT * FROM openpayables.close_contribution_period($1,'lead',1,1,'corrected','no_revenue',2)",[l.projectId]);
       for(const table of ["distribution_policy_revisions","contribution_periods","contribution_period_events","distribution_obligations","funding_events"])
         expect((await db.query("SELECT has_table_privilege(current_user,$1,'INSERT,UPDATE,DELETE') AS allowed",["openpayables."+table])).rows[0].allowed).toBe(false);
     } finally { await db.query("ROLLBACK"); db.release(); await adminPool.end(); }

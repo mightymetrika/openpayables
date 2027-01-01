@@ -4,6 +4,8 @@ Free, open-source, self-hosted software for contribution tracking, contributor g
 
 **Current public release: [v0.2.0-alpha.7](https://github.com/mightymetrika/openpayables/releases/tag/v0.2.0-alpha.7)**. This is a technical preview under the MIT license. Financial execution is **TEST-only**; LIVE execution remains locked.
 
+**Development candidate · 0.2.0-alpha.8 (unpublished).** [Distribution policies](docs/DISTRIBUTION_POLICIES.md) add optional historical and recent shares, contribution periods without revenue and immutable TEST approvals. Lifetime remains the default. Use the [candidate upgrade instructions](docs/TECHNICAL_PREVIEW_RELEASE.md) for migrations 021 and 022. The download instructions below refer to the published alpha.7.
+
 Alpha.7 adds project-lead-controlled scoring: the original 1/3/8 rubric, custom tables with optional category overrides, and bounded CEL mathematical expressions with explicit numerical inputs. Scoring is independent of approval policies; immutable revisions preserve historical awards and open vote terms. See [embeddable governance](docs/EMBEDDABLE_GOVERNANCE.md). Existing projects retain flexible approval and default scoring.
 
 OpenPayables is software, not a centralized payment intermediary. Each independent operator controls its own database, Stripe account, funds, contributor relationships, and financial obligations. Adopting projects can monetize their own products independently of OpenPayables.
@@ -42,7 +44,7 @@ $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
 
 Never point the migrator at another application's database. Do not put secrets in source control or chats. The package is deliberately `private: true` to prevent accidental npm registry publication; installation from the GitHub tarball is supported.
 
-For upgrades, coordinate all writers on alpha.7, apply all pending migrations through 020 in the dedicated database, and provision the applicable optional policy, scoring and formula grants before enabling custom scoring. See [the installation and operator guide](docs/TECHNICAL_PREVIEW_RELEASE.md) for details.
+For upgrades to the published alpha.7, coordinate all writers on alpha.7, apply all pending migrations through 020 in the dedicated database, and provision the applicable optional policy, scoring and formula grants before enabling custom scoring. See [the installation and operator guide](docs/TECHNICAL_PREVIEW_RELEASE.md) for details.
 
 ## Try the contribution workflow
 

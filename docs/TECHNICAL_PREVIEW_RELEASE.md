@@ -4,9 +4,13 @@
 
 **Acceptance (Windows PowerShell 5.1, December 10, 2026):** 264 tests across 35 files, ESLint, TypeScript/Vercel builds, 20 local TEST migrations, independent installed-package contribution, collective governance, table and formula scoring and policy transition HTTP workflows, and consolidated browser acceptance. Legacy installed CLI/read-only smoke passed with synthetic 8:3 votes and 2,000-cent basis yielding 1,455/545 cents. No LIVE operations or hosted provisioning were performed. Release assets must be verified against their published checksum.
 
-## What ships
+## Alpha.8 candidate · unpublished
 
-A Node.js 24+ tarball (`openpayables-0.2.0-alpha.7.tgz`) built with `npm pack`. It contains compiled JavaScript + declarations, 20 versioned PostgreSQL migrations, the README, installation, contribution, governance and hosted LIVE observer guides, and MIT license. Installed entry points are:
+The local candidate adds [distribution policies](DISTRIBUTION_POLICIES.md), including no-revenue closes, pinned cutoffs and immutable TEST snapshots. The default is lifetime. Review and approval do not initiate transfers.
+
+## What ships in the candidate
+
+A Node.js 24+ tarball (`openpayables-0.2.0-alpha.8.tgz`) built with `npm pack`. It contains compiled JavaScript + declarations, 22 versioned PostgreSQL migrations, the README, installation, contribution, governance and hosted LIVE observer guides, and MIT license. Installed entry points are:
 
 - `openpayables` — the existing trusted, single-operator CLI, including credits, votes, GitHub evidence review, `distribution create-revenue`, and TEST Stripe operations.
 - `openpayables-migrate` — applies versioned migrations to a **dedicated** OpenPayables PostgreSQL database using `OPENPAYABLES_DATABASE_URL`.
@@ -22,24 +26,26 @@ The `package.json` stays `private: true` to prevent accidental npm registry publ
 
 1. Node.js **24+** and npm; PostgreSQL **16+** in an operator-owned environment. Create a separate database (and ideally a restricted database user) exclusively for OpenPayables. Do **not** use BlindStats, RandomPlayables or any other app's database.
 2. A trusted terminal under the operator's control. `OPENPAYABLES_OPERATOR_ID` is a recorded operator label, **not** a password or authenticated login. Do not expose these binaries or database credentials as an unauthenticated remote service.
-3. Download the published `.tgz` and `SHA256SUMS.txt` from the GitHub release and verify the archive's SHA-256. Alternatively, maintainers can create a distribution archive from a verified clean source checkout with `npm install`, `npm run check` (using the dedicated TEST database) and `npm pack`. `npm pack` automatically runs `npm run build`; it does not publish to npm.
+3. Use a verified local alpha.8 tarball for TEST. The published alpha.7 archive does not include these changes. Maintainers can create a distribution archive from a verified clean source checkout with `npm install`, `npm run check` (using the dedicated TEST database) and `npm pack`. `npm pack` automatically runs `npm run build`; it does not publish to npm.
 
 4. Copy that tarball to the independent operator's chosen folder or computer. In a new empty folder (not the source checkout):
 
    ```powershell
    npm init -y
-   npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.7.tgz"
+   npm install --no-audit --no-fund "C:\path\to\openpayables-0.2.0-alpha.8.tgz"
    $env:OPENPAYABLES_DATABASE_URL = 'postgresql://USER:PASSWORD@127.0.0.1:5432/DEDICATED_OPENPAYABLES_DATABASE'
    $env:OPENPAYABLES_OPERATOR_ID = 'trusted-operator'
    .\node_modules\.bin\openpayables-migrate.cmd
    .\node_modules\.bin\openpayables.cmd --help
    ```
 
-   Use your **own real** database credentials, not values from sample test files. Supply secrets only in the trusted environment or an appropriately managed secret store, never in Git or chats. Set TEST Stripe/GitHub App variables only when required by the chosen workflow, using the source repository's documentation (this guide, the two embeddable integration guides and the hosted LIVE observer guide are packaged). The GitHub App private key remains outside the installation and is never packaged.
+   Use your **own real** database credentials, not values from sample test files. Supply secrets only in the trusted environment or an appropriately managed secret store, never in Git or chats. Set TEST Stripe/GitHub App variables only when required by the chosen workflow, using the source repository's documentation (this guide, the distribution guide, the two embeddable integration guides and the hosted LIVE observer guide are packaged). The GitHub App private key remains outside the installation and is never packaged.
 
-## Upgrade from alpha.5
+## Upgrade to the alpha.8 candidate
 
-Coordinate the upgrade of all writers to alpha.7 before enabling custom scoring. Apply pending migrations through 020 to the explicitly authorized dedicated OpenPayables database using the administrator migrator. For the opt-in governance host writer, apply the applicable `sql/deployment/policy_role_grants.sql`, `sql/deployment/scoring_role_grants.sql`, and `sql/deployment/formula_role_grants.sql` in order after the existing contribution and collective grants and corresponding migrations, and verify effective privileges. See [embeddable governance](EMBEDDABLE_GOVERNANCE.md). Existing credits and finalized decisions remain unchanged; the default policy is flexible. Hosted provisioning is a separate operation.
+Coordinate the upgrade of all writers to alpha.8 before enabling distribution policies. Apply pending migrations through 022 to the explicitly authorized dedicated OpenPayables database using the administrator migrator. For the opt-in governance host writer, apply the applicable `sql/deployment/policy_role_grants.sql`, `sql/deployment/scoring_role_grants.sql`, and `sql/deployment/formula_role_grants.sql` in order after the existing contribution and collective grants and corresponding migrations, and verify effective privileges. See [embeddable governance](EMBEDDABLE_GOVERNANCE.md). Existing credits and finalized decisions remain unchanged; the default policy is flexible. Hosted provisioning is a separate operation.
+
+Migration 021 creates policy revisions and contribution periods. Migration 022 seals TEST approvals. For opt-in lead access, apply or reapply `sql/deployment/distribution_role_grants.sql` after the earlier writer grants. Review [role separation and upgrades](DISTRIBUTION_POLICIES.md#restricted-database-roles). Existing deployments require a separate privilege review.
 
 ## Operator workflows
 
@@ -69,7 +75,9 @@ Remove-Item Env:OPENPAYABLES_TEST_ADMIN_DATABASE_URL
 
 The final command compiles the project, packs its allowlisted files, installs the `.tgz` into a throwaway **external consumer folder**, launches installed `openpayables-migrate` and `openpayables` binaries, and checks a synthetic 8:3 contribution/governance flow plus a 2000-cent operator-attested revenue-pool approval. It tests packaging and standalone CLI behavior rather than replaying `tsx` from the repository. It writes **only synthetic, immutable test records** to `openpayables_test`, makes **no** GitHub or Stripe requests, and deletes its temporary local install afterward. Existing source/install files remain unchanged. No dummy PRs, recipient payouts or LIVE payments are created.
 
-**Preview acceptance:** the alpha.7 application source is accepted. For future application changes, validate the dedicated TEST suite and installed tarball, review the staged changes, and publish a new version only with explicit authorization. Preserve existing release tags and assets; do not publish to npm without explicit authorization.
+**Alpha.8 acceptance checklist.** Require the full regression suite, restricted role checks and an independent offline installation. Verify the version, distribution guide, both new migrations and grant script in the tarball. Exercise quiet and no-revenue periods, reversals, a policy change, concurrent approval, immutable readback and zero payment attempts.
+
+**Previous acceptance:** the alpha.7 application source is accepted. For future application changes, validate the dedicated TEST suite and installed tarball, review the staged changes, and publish a new version only with explicit authorization. Preserve existing release tags and assets; do not publish to npm without explicit authorization.
 
 ## Explicit stop line
 

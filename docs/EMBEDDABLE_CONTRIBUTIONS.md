@@ -1,4 +1,4 @@
-# Embeddable contribution workflow (alpha.7)
+# Embeddable contribution workflow (alpha.8 candidate)
 
 This toolkit was introduced in alpha.5. Alpha.6 adds project approval policies and cancellation (see `EMBEDDABLE_GOVERNANCE.md`); direct approval and CLI/manual/GitHub positive awards are available only when the selected policy permits them. Existing read API and TEST/LIVE financial controls are unchanged. No contribution approval creates a payment, funding event, allocation or financial obligation.
 
@@ -41,7 +41,7 @@ Approvals acquire a transaction-scoped lock, write through the existing ledger i
 
 ## Database privileges
 
-Apply numbered migrations through 018 (016 introduces contribution submissions; 017/018 add collective approval and project policy controls) to a dedicated database using the existing administrator migrator. For real deployments use `sql/deployment/contribution_role.sql` as an administrator in the dedicated database, only after explicit provisioning approval. It creates a separate non-owner login with column-bounded SELECT and INSERT grants for contribution data and award insertion, no finance table grants and no UPDATE/DELETE/DDL rights over contribution records. Give it CONNECT only if necessary, use a private distinct password and verify effective privileges including inherited/PUBLIC privileges. Do not assign it existing operator or webhook roles. Retain the independent existing read-only role. This is a trusted application-server writer, not an end-user database identity; host authorization is required for every operation. Never run this against LIVE as part of local validation.
+Apply numbered migrations through 022 (016 introduces contribution submissions; 017/018 add collective approval and project policy controls) to a dedicated database using the existing administrator migrator. For real deployments use `sql/deployment/contribution_role.sql` as an administrator in the dedicated database, only after explicit provisioning approval. It creates a separate non-owner login with column-bounded SELECT and INSERT grants for contribution data and award insertion, no finance table grants and no UPDATE/DELETE/DDL rights over contribution records. Give it CONNECT only if necessary, use a private distinct password and verify effective privileges including inherited/PUBLIC privileges. Do not assign it existing operator or webhook roles. Retain the independent existing read-only role. This is a trusted application-server writer, not an end-user database identity; host authorization is required for every operation. Never run this against LIVE as part of local validation.
 
 ## Local reference and acceptance
 
